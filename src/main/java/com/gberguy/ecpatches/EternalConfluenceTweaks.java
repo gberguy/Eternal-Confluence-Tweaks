@@ -8,6 +8,7 @@ import com.gberguy.ecpatches.runtime.GhostlyEvents;
 import com.gberguy.ecpatches.runtime.SaturationGuardEvents;
 import com.gberguy.ecpatches.runtime.WitcheryVillagesToroGuardEvents;
 import com.gberguy.ecpatches.runtime.AstralPerkNetwork;
+import com.gberguy.ecpatches.runtime.PatchPolicyNetwork;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
@@ -30,9 +31,7 @@ public class EternalConfluenceTweaks {
     public void preInit(FMLPreInitializationEvent event) {
         PatchSettings settings = PatchSettings.current();
         MinecraftForge.EVENT_BUS.register(new GhostlyEvents(settings));
-        if (settings.enabled(PatchId.PLAYER_SATURATION)) {
-            MinecraftForge.EVENT_BUS.register(new SaturationGuardEvents(settings));
-        }
+        MinecraftForge.EVENT_BUS.register(new SaturationGuardEvents(settings));
         if (settings.enabled(PatchId.WITCHERY_VILLAGES_TORO_GUARDS)
                 && Loader.isModLoaded("witcherywalls") && Loader.isModLoaded("toroquest")) {
             MinecraftForge.EVENT_BUS.register(new WitcheryVillagesToroGuardEvents(settings));
@@ -49,6 +48,7 @@ public class EternalConfluenceTweaks {
 
     @Mod.EventHandler
     public void postInit(FMLPostInitializationEvent event) {
+        PatchPolicyNetwork.initialize();
         AstralPerkNetwork.initialize();
         if (event.getSide().isClient() && PatchSettings.current().enabled(PatchId.CFB_MISSING_TOOLS_SORT)
                 && Loader.isModLoaded("cookingforblockheads")) {
@@ -66,9 +66,9 @@ public class EternalConfluenceTweaks {
     }
 
     @Mod.EventHandler
-    public void serverAboutToStart(FMLServerAboutToStartEvent event) { AstralPerkNetwork.startServer(); }
+    public void serverAboutToStart(FMLServerAboutToStartEvent event) { PatchPolicyNetwork.startServer(); AstralPerkNetwork.startServer(); }
 
     @Mod.EventHandler
-    public void serverStopped(FMLServerStoppedEvent event) { AstralPerkNetwork.stopServer(); }
+    public void serverStopped(FMLServerStoppedEvent event) { PatchPolicyNetwork.stopServer(); AstralPerkNetwork.stopServer(); }
 
 }

@@ -6,9 +6,51 @@ Eternal Confluence Tweaks (ECT) provides independently configurable fixes and co
 
 Requires Minecraft 1.12.2 and Forge. Place the ECT JAR in the instance's `mods` folder.
 
-Settings are in `config/eternalconfluencetweaks.cfg`. All tweaks default to `true` and can be enabled or disabled individually. Changes require a full game/server restart.
+Settings are in `config/eternalconfluencetweaks.cfg`. All tweaks default to `true` and can be enabled or disabled individually.
+
+The server controls every shared tweak, including switches and numeric settings. Clients receive those settings before login without changing their local config files. Cooking for Blockheads' wrench sort and Scaling Feast's HUD safeguard remain client-only preferences.
+
+With the default settings, install ECT 0.4.10 on both client and server. An enabled shared fix that also affects client behavior requires clients that support ECT settings synchronization; Astral Sorcery's custom perk formula also requires threshold synchronization. Servers using only server-side fixes can accept clients without ECT. Older ECT installations without settings synchronization are rejected to prevent conflicting behavior. On servers without ECT, shared tweaks follow the target mods' original behavior; client-only preferences remain available.
 
 ## Tweaks
+
+### Corail Tombstone - Lost Tablet structure distance
+
+Spreads newly awakened Village and Treasure Lost Tablet destinations over a larger area. The distance setting defaults to `250000`, compared with Tombstone's original `1000`.
+
+Changes the Gaussian offset multiplier used to choose a structure-search origin. This is not a minimum or maximum travel distance, and world-border clamping can concentrate large offsets near the border. A tablet-specific copy of Tombstone's structure helper preserves its normal structure checks without changing commands or other structure searches. Existing awakened destinations remain unchanged.
+
+- **Requires:** Corail Tombstone
+- **Tested ver:** tombstone-1.12.2-4.7.6
+- **Config:** `tombstoneLostTabletStructureDistance`
+- **Distance:** `lostTabletStructureDistance` - whole numbers from `1000` to `10000000`; default `250000`
+
+---
+
+### Corail Tombstone - Lost Tablet exploration destinations
+
+Spreads newly awakened Exploration Lost Tablet destinations over a larger area and optionally excludes vanilla Ocean and Deep Ocean biomes. The distance and ocean exclusion can be enabled independently.
+
+Changes the exploration Gaussian offset multiplier from Tombstone's original `10000` to a configurable value, defaulting to `250000`, while preserving its original `+500` offsets and world-border handling. The value is not a minimum or maximum travel distance. Ocean exclusion checks only `minecraft:ocean` and `minecraft:deep_ocean`; other biomes, including modded oceans, remain eligible. If all 64 attempts land in excluded biomes, awakening is deferred for ten minutes without breaking the tablet. Existing awakened destinations remain unchanged.
+
+- **Requires:** Corail Tombstone
+- **Tested ver:** tombstone-1.12.2-4.7.6
+- **Config:** `tombstoneLostTabletExplorationDistance`, `tombstoneLostTabletExcludeOceans`
+- **Distance:** `lostTabletExplorationDistance` - whole numbers from `10000` to `10000000`; default `250000`
+
+---
+
+### Corail Tombstone - seasonal perk bonuses
+
+Disables temporary perk-level additions from Halloween, Christmas, Easter, and April Fools. Preserves earned perk levels and equipment bonuses, including the Christmas Hat and Rabbit Mask, along with other holiday effects.
+
+Suppresses holiday checks only in the bonus calculations for Alchemist, Concentration, Jailer, Memento Mori, Scribe, Shadow Walker, Treasure Seeker, and Witch Doctor, and hides the knowledge screen's holiday bonus indicator. Player knowledge and saved perk levels are not edited. Both the calculations and the indicator follow the server's setting.
+
+- **Requires:** Corail Tombstone; ECT on both client and server when this tweak is enabled
+- **Tested ver:** tombstone-1.12.2-4.7.6
+- **Config:** `tombstoneDisableSeasonalPerkBonuses`
+
+---
 
 ### Cooking for Blockheads - missing tools last
 
@@ -45,9 +87,9 @@ In formulas, `i` starts at `1`; `prev` is `0` initially and then the preceding w
 
 Fixes compressed slate variants having incorrect names and crafting behavior. Each compressed slate uses the correct item variant.
 
-Changes `IBABlock.getItemBlock` to use `BlockSlate`'s existing subtype-aware item instead of constructing a generic `ItemBlock`. Other block types retain their original item-registration path.
+Changes `IBABlock.getItemBlock` to use `BlockSlate`'s existing subtype-aware item on enabled servers. A client item adapter follows the server's setting for slate variants, names, and metadata, even when the client's local setting differs. Other block types retain their original item-registration path.
 
-- **Requires:** Blood Arsenal
+- **Requires:** Blood Arsenal; ECT on both client and server when this tweak is enabled
 - **Tested ver:** BloodArsenal-1.12.2-2.2.2-31
 - **Config:** `bloodArsenalSlateItem`
 
@@ -59,7 +101,7 @@ Fixes Wildwood disappearing instead of converting to Runed Wildwood.
 
 Adds an air-block check to `StateUtil$StateMatcher.calculateState`. If a registry lookup returns `Blocks.AIR`, Roots follows its existing fallback path instead of accepting air as the resolved block.
 
-- **Requires:** Roots
+- **Requires:** Roots; ECT on both client and server when this tweak is enabled
 - **Tested ver:** Roots-1.12.2-3.1.9.2
 - **Config:** `rootsAirStateMatcher`
 
@@ -83,7 +125,7 @@ Lets VFP multi-use foods restore hunger correctly when your hunger is 20 or high
 
 Replaces the hardcoded `20 - currentHunger` calculation in `VfpPantryItem.onItemUseFinish` with a calculation using `AppleCoreAPI.accessor.getMaxHunger(player)`. Rejects invalid or empty servings before applying food effects or updating portion data. VFP's portion preferences, larger servings at low health, final partial servings, food effects, and container handling remain in place.
 
-- **Requires:** Vanilla Food Pantry + AppleCore
+- **Requires:** Vanilla Food Pantry + AppleCore; ECT on both client and server when this tweak is enabled
 - **Tested ver:** vanillafoodpantry-mc1.12.2-4.3.1, AppleCore-mc1.12.2-3.4.0
 - **Config:** `vanillaFoodPantryServings`
 
@@ -95,7 +137,7 @@ Prevents eating VFP food from making your Spice of Life: Carrot Edition “taste
 
 VFP exposes temporary serving values while food is consumed. Those values can leak into queries for other VFP stacks when Carrot Edition recalculates food eligibility during AppleCore's `FoodEaten` event. ECT changes `onPortionConsumed` and `getFoodValues` together so temporary nutrition applies only to the exact stack being consumed. Other stacks report their own values. The serving context is restored or cleared after nested consumption or exceptions, while AppleCore's normal food-addition and dietary-modifier path is retained.
 
-- **Requires:** Vanilla Food Pantry + AppleCore + Spice of Life: Carrot Edition
+- **Requires:** Vanilla Food Pantry + AppleCore + Spice of Life: Carrot Edition; ECT on both client and server when this tweak is enabled
 - **Tested ver:** vanillafoodpantry-mc1.12.2-4.3.1, AppleCore-mc1.12.2-3.4.0, solcarrot-1.12.2-1.8.4
 - **Config:** `vanillaFoodPantryFoodValues`
 
@@ -109,7 +151,7 @@ Resets negative player saturation to zero on the server and client. Preserves po
 
 Checks player saturation at the end of each player tick. When the value is negative, ECT writes zero to Minecraft's saturation field using reflection. This avoids relying on a saturation setter that is unavailable in the dedicated-server API.
 
-- **Requires:** Minecraft + Forge
+- **Requires:** Minecraft + Forge; ECT on both client and server when this tweak is enabled
 - **Tested ver:** Minecraft 1.12.2
 - **Config:** `clampNegativeSaturation`
 
@@ -143,7 +185,7 @@ Adds an `EntitySenses.canSee` check to the in-range attack path in `AttackMeleeG
 
 Fixes a startup crash when MoreChids generates custom Orechid flowers.
 
-Replaces two calls to ASM's `Type.getType(String)` with `Type.getObjectType(String)` in `MorechidClassBuilder.generateMorechid`. The supplied class names are JVM internal names, so they must be interpreted as object types rather than type descriptors.
+Replaces two calls to ASM's `Type.getType(String)` with `Type.getObjectType(String)` in `MorechidClassBuilder.generateMorechid`. The supplied class names are JVM internal names, so they must be interpreted as object types rather than type descriptors. Clients prepare this syntax correction before connecting so their local toggle cannot prevent startup; subsequent calls follow the server's setting.
 
 - **Requires:** MoreChids
 - **Tested ver:** morechids-1.3.0
@@ -237,6 +279,10 @@ Adds ECT's Ghostly Shape guard to ToroQuest's bandit, civilization-based, and Mo
 ## Configuration notes
 
 Bytecode patches check target-method fingerprints and leave unrecognized code unchanged.
+
+Shared bytecode fixes prepare their original and corrected paths independently of client-local switches, then select behavior using the server's settings. Received server settings are cleared on disconnect and replaced when joining another server; singleplayer uses the local integrated server's settings.
+
+The shared fixes requiring client settings synchronization when enabled are Tombstone seasonal perks, Blood Arsenal compressed slates, Roots Wildwood conversion, both Vanilla Food Pantry fixes, and negative player saturation. Astral Sorcery synchronizes its perk thresholds separately. Other shared fixes still follow server settings but do not by themselves require ECT on clients.
 
 When upgrading from the combined VFP tweak, the existing `vanillaFoodPantryServings` choice is copied to `vanillaFoodPantryFoodValues` unless the latter already has an explicit value. After migration, the two settings can be changed independently.
 

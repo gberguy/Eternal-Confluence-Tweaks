@@ -6,6 +6,12 @@
 
 sourceSets.test.java.srcDir("src/testFixtures/java")
 
+def tombstoneFixture = file("dev-libs/mods/tombstone-1.12.2-4.7.6.jar")
+if (tombstoneFixture.isFile()) {
+    dependencies { testRuntimeOnly files(tombstoneFixture) }
+    test { systemProperty "ecpatches.tombstoneJar", tombstoneFixture.absolutePath }
+}
+
 test {
     def cookingFixture = file("dev-libs/mods/CookingForBlockheads_1.12.2-6.5.0.jar")
     if (cookingFixture.isFile()) systemProperty "ecpatches.cookingJar", cookingFixture.absolutePath

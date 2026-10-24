@@ -17,7 +17,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class AstralPerkNetworkTest {
-    public enum TestSide { CLIENT, SERVER }
+    public enum TestSide {
+        CLIENT, SERVER;
+        public boolean isClient() { return this == CLIENT; }
+        public boolean isServer() { return this == SERVER; }
+    }
+    public static class Common {
+        public static TestSide side = TestSide.CLIENT;
+        public static Common instance() { return new Common(); }
+        public TestSide getSide() { return side; }
+    }
     public interface Text { }
     public static class Message implements Text {
         public final String text;
@@ -29,7 +38,8 @@ public class AstralPerkNetworkTest {
         public void func_150718_a(Text message) { closeChannel(message); }
     }
     public static class ModLoader {
-        public static boolean isModLoaded(String mod) { return false; }
+        public static Set<String> mods = new HashSet<>();
+        public static boolean isModLoaded(String mod) { return mods.contains(mod); }
     }
     public static class Buffer {
         public final ByteBuf data;
@@ -41,10 +51,14 @@ public class AstralPerkNetworkTest {
         public ByteBuf payload() { return data; }
     }
     public static class Dispatcher {
+        private static final Map<Manager, Dispatcher> connections = new WeakHashMap<>();
         public final Manager manager;
+        public final Map<String, String> mods = new HashMap<>();
         public boolean rejected;
         public Packet sent;
-        public Dispatcher(Manager manager) { this.manager = manager; }
+        public Dispatcher(Manager manager) { this.manager = manager; connections.put(manager, this); }
+        public static Dispatcher get(Manager manager) { return connections.get(manager); }
+        public Map<String, String> getModList() { return mods; }
         public void sendProxy(Packet packet) { sent = packet; }
         public void rejectHandshake(String message) { rejected = true; }
     }
@@ -142,17 +156,21 @@ public class AstralPerkNetworkTest {
         f.call("disconnected", Disconnected.class, f.make(Disconnected.class, ordinary));
     }
 
-    private static final class Fixture extends ClassLoader {
+    static final class Fixture extends ClassLoader {
         private final Map<String, byte[]> definitions = new HashMap<>();
         private final Map<String, String> names = new HashMap<>();
-        private final Class<?> network;
+        final Class<?> network;
         private final Object events;
         Fixture(boolean release) throws Exception {
+            this(release, "com/gberguy/ecpatches/runtime/AstralPerkNetwork");
+        }
+        Fixture(boolean release, String networkName) throws Exception {
             names.put(Type.getInternalName(TestSide.class), "net/minecraftforge/fml/relauncher/Side");
             names.put(Type.getInternalName(Text.class), "net/minecraft/util/text/ITextComponent");
             names.put(Type.getInternalName(Message.class), "net/minecraft/util/text/TextComponentString");
             names.put(Type.getInternalName(Manager.class), "net/minecraft/network/NetworkManager");
             names.put(Type.getInternalName(ModLoader.class), "net/minecraftforge/fml/common/Loader");
+            names.put(Type.getInternalName(Common.class), "net/minecraftforge/fml/common/FMLCommonHandler");
             names.put(Type.getInternalName(Buffer.class), "net/minecraft/network/PacketBuffer");
             names.put(Type.getInternalName(Packet.class), "net/minecraftforge/fml/common/network/internal/FMLProxyPacket");
             names.put(Type.getInternalName(Dispatcher.class), "net/minecraftforge/fml/common/network/handshake/NetworkDispatcher");
@@ -168,15 +186,28 @@ public class AstralPerkNetworkTest {
             names.put(Type.getInternalName(Forge.class), "net/minecraftforge/common/MinecraftForge");
             names.put(Type.getInternalName(Channel.class), "net/minecraftforge/fml/common/network/FMLEventChannel");
             names.put(Type.getInternalName(Registry.class), "net/minecraftforge/fml/common/network/NetworkRegistry");
-            for (Class<?> type : new Class<?>[]{TestSide.class, Text.class, Message.class, Manager.class, ModLoader.class, Buffer.class,
+            for (Class<?> type : new Class<?>[]{TestSide.class, Common.class, Text.class, Message.class, Manager.class, ModLoader.class, Buffer.class,
                     Packet.class, Dispatcher.class, Handshake.class, CustomEvent.class, Registration.class, ClientPacket.class,
                     ServerPacket.class, Connected.class, Disconnected.class, ServerDisconnected.class, Bus.class, Forge.class, Channel.class, Registry.class}) {
                 ClassReader reader = new ClassReader(read(type.getResourceAsStream("/" + Type.getInternalName(type) + ".class")));
                 ClassWriter writer = new ClassWriter(0);
                 reader.accept(new ClassRemapper(writer, new SimpleRemapper(names)), 0);
-                definitions.put(names.get(Type.getInternalName(type)).replace('/', '.'), writer.toByteArray());
+                byte[] fixtureCode = writer.toByteArray();
+                if (networkName.endsWith("PatchPolicyNetwork")) {
+                    org.objectweb.asm.tree.ClassNode fixture = new org.objectweb.asm.tree.ClassNode();
+                    new ClassReader(fixtureCode).accept(fixture, 0);
+                    for (Object method : fixture.methods) for (org.objectweb.asm.tree.AbstractInsnNode instruction : ((org.objectweb.asm.tree.MethodNode) method).instructions.toArray()) {
+                        if (instruction instanceof org.objectweb.asm.tree.LdcInsnNode && "ect_astral_v1".equals(((org.objectweb.asm.tree.LdcInsnNode) instruction).cst)) {
+                            ((org.objectweb.asm.tree.LdcInsnNode) instruction).cst = "ect_policy_v1";
+                        }
+                    }
+                    ClassWriter rewritten = new ClassWriter(0);
+                    fixture.accept(rewritten);
+                    fixtureCode = rewritten.toByteArray();
+                }
+                definitions.put(names.get(Type.getInternalName(type)).replace('/', '.'), fixtureCode);
             }
-            String name = "com/gberguy/ecpatches/runtime/AstralPerkNetwork";
+            String name = networkName;
             byte[] code;
             if (release) {
                 String path = System.getProperty("ecpatches.releaseJar");

@@ -11,6 +11,7 @@ import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.network.FMLEventChannel;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
@@ -31,17 +32,17 @@ public final class AstralPerkNetwork {
     public static void initialize() {
         if (!Loader.isModLoaded("astralsorcery")) return;
         if (Loader.isModLoaded("astral-level-nerf")) {
-            if (PatchSettings.current().enabled(PatchId.ASTRAL_PERK_FORMULA)) {
+            if (FMLCommonHandler.instance().getSide().isServer() && PatchSettings.current().enabled(PatchId.ASTRAL_PERK_FORMULA)) {
                 throw new IllegalStateException("Remove Astral Level Nerf before enabling ECT astralPerkLevelFormulaEnabled; both change perk leveling.");
             }
-            LogManager.getLogger("EternalConfluenceTweaks").info("Astral formula disabled; leaving Astral Level Nerf in control of leveling without ECT synchronization");
+            LogManager.getLogger("EternalConfluenceTweaks").info("Astral Level Nerf present; ECT formula synchronization unavailable on this installation");
             return;
         }
         try {
             AstralPerkHooks.verifyInstallation();
         } catch (IllegalStateException unsupported) {
-            if (PatchSettings.current().enabled(PatchId.ASTRAL_PERK_FORMULA)) throw unsupported;
-            LogManager.getLogger("EternalConfluenceTweaks").warn("Astral formula disabled and synchronization hooks unavailable; leaving Astral progression unchanged", unsupported);
+            if (FMLCommonHandler.instance().getSide().isServer() && PatchSettings.current().enabled(PatchId.ASTRAL_PERK_FORMULA)) throw unsupported;
+            LogManager.getLogger("EternalConfluenceTweaks").warn("Astral synchronization hooks unavailable on this installation", unsupported);
             return;
         }
         FMLEventChannel channel = NetworkRegistry.INSTANCE.newEventDrivenChannel(CHANNEL);
@@ -52,6 +53,11 @@ public final class AstralPerkNetwork {
     }
 
     public static void startServer() {
+        if (!installed && Loader.isModLoaded("astralsorcery") && PatchSettings.current().enabled(PatchId.ASTRAL_PERK_FORMULA)) {
+            if (Loader.isModLoaded("astral-level-nerf")) throw new IllegalStateException("Remove Astral Level Nerf before enabling ECT astralPerkLevelFormulaEnabled; both change perk leveling.");
+            AstralPerkHooks.verifyInstallation();
+            throw new IllegalStateException("ECT Astral synchronization was not initialized for this server.");
+        }
         if (installed) {
             serverCurve = AstralPerkHooks.prepareServer();
             AstralPerkHooks.activateServer(serverCurve);

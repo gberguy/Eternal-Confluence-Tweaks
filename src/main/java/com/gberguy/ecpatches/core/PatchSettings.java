@@ -2,6 +2,10 @@ package com.gberguy.ecpatches.core;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,6 +26,8 @@ public final class PatchSettings {
     private static volatile PatchSettings current;
     private final EnumMap<PatchId, Boolean> enabled;
     private final int villageWaystoneWeight;
+    private final int lostTabletStructureDistance;
+    private final int lostTabletExplorationDistance;
     private final String astralPerkLevelFormula;
     private static final String[] ASTRAL_FORMULA_HELP = {
         "# i begins at 1; prev is 0 for the first threshold and then the preceding whole-XP threshold.",
@@ -32,10 +38,13 @@ public final class PatchSettings {
         "# Limits: 2048 characters, 512 expression nodes, 64 nesting levels. Multiplayer clients ignore their local toggle and formula."
     };
 
-    private PatchSettings(EnumMap<PatchId, Boolean> enabled, int villageWaystoneWeight, String astralPerkLevelFormula) {
+    private PatchSettings(EnumMap<PatchId, Boolean> enabled, int villageWaystoneWeight, String astralPerkLevelFormula,
+            int lostTabletStructureDistance, int lostTabletExplorationDistance) {
         this.enabled = enabled;
         this.villageWaystoneWeight = villageWaystoneWeight;
         this.astralPerkLevelFormula = astralPerkLevelFormula;
+        this.lostTabletStructureDistance = lostTabletStructureDistance;
+        this.lostTabletExplorationDistance = lostTabletExplorationDistance;
     }
 
     public static synchronized void initialize(File gameDirectory) {
@@ -56,6 +65,8 @@ public final class PatchSettings {
         EnumMap<PatchId, Boolean> values = new EnumMap<>(PatchId.class);
         Properties properties = new Properties();
         int villageWaystoneWeight = 100;
+        int structureDistance = 250000;
+        int explorationDistance = 250000;
         try {
             String original = file.exists() ? new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8) : "";
             properties.load(new StringReader(original));
@@ -83,6 +94,8 @@ public final class PatchSettings {
                 values.put(PatchId.WAYSTONES_VILLAGE, false);
                 LOG.warn("Invalid villageWaystoneWeight in {}; disabling the Waystones weight tweak. Use an integer from 1 to 1000000.", file);
             }
+            structureDistance = tabletDistance(properties, values, PatchId.TOMBSTONE_TABLET_STRUCTURE, "lostTabletStructureDistance", 1000, file);
+            explorationDistance = tabletDistance(properties, values, PatchId.TOMBSTONE_TABLET_EXPLORATION, "lostTabletExplorationDistance", 10000, file);
             String rendered = render(properties, original);
             if (!rendered.equals(original)) {
                 Path parent = file.toPath().toAbsolutePath().getParent();
@@ -105,7 +118,26 @@ public final class PatchSettings {
                 values.put(id, false);
             }
         }
-        return new PatchSettings(values, villageWaystoneWeight, properties.getProperty("astralPerkLevelFormula", "prev + 1000 * i * i").trim());
+        return new PatchSettings(values, villageWaystoneWeight, properties.getProperty("astralPerkLevelFormula", "prev + 1000 * i * i").trim(),
+                structureDistance, explorationDistance);
+    }
+
+    private static int tabletDistance(Properties properties, EnumMap<PatchId, Boolean> values, PatchId id, String key, int minimum, File file) {
+        try {
+            int distance = Integer.parseInt(properties.getProperty(key, "250000").trim());
+            if (distance < minimum || distance > 10000000) throw new NumberFormatException();
+            return distance;
+        } catch (NumberFormatException invalid) {
+            values.put(id, false);
+            LOG.warn("Invalid {} in {}; disabling only {}. Use an integer from {} to 10000000.", key, file, id.key, minimum);
+            return 250000;
+        }
+    }
+
+    private static String tabletDistanceHelp(int minimum) {
+        return "# Gaussian offset multiplier, not a minimum or maximum travel distance. Range: " + minimum
+                + "-10000000. Default: 250000. Tombstone original: " + minimum
+                + ". World-border clamping can bias large offsets toward the edge.";
     }
 
     private static String render(Properties properties, String original) throws IOException {
@@ -153,9 +185,16 @@ public final class PatchSettings {
                 "# Prevents targeting players with tombstone:ghostly_shape. Does nothing special when that potion is absent. Tested with Lycanites Mobs 1.12.2-2.0.8.10.",
                 "# Fixes invalid ASM descriptors when generating custom Orechid classes by using internal-name-aware type construction. Tested with 1.3.0."));
         generated.addAll(Arrays.asList(ASTRAL_FORMULA_HELP));
+        generated.add(tabletDistanceHelp(1000));
+        generated.add(tabletDistanceHelp(1000) + " Changes require a full restart.");
+        generated.add(tabletDistanceHelp(10000));
+        generated.add(tabletDistanceHelp(10000) + " Changes require a full restart.");
+        generated.add("# " + PatchId.TOMBSTONE_SEASONAL_PERKS.description + " Use the same setting on client and server. Changes require a full restart.");
         Set<String> keys = new HashSet<>();
         keys.add("astralPerkLevelFormula");
         keys.add("villageWaystoneWeight");
+        keys.add("lostTabletStructureDistance");
+        keys.add("lostTabletExplorationDistance");
         for (PatchId id : PatchId.values()) {
             keys.add(id.key);
             generated.add("# Target: " + id.modName);
@@ -189,6 +228,12 @@ public final class PatchSettings {
                     for (String line : ASTRAL_FORMULA_HELP) output.append(line).append('\n');
                 }
                 output.append(id.key).append('=').append(value).append('\n');
+                if (id == PatchId.TOMBSTONE_TABLET_STRUCTURE || id == PatchId.TOMBSTONE_TABLET_EXPLORATION) {
+                    String key = id == PatchId.TOMBSTONE_TABLET_STRUCTURE ? "lostTabletStructureDistance" : "lostTabletExplorationDistance";
+                    output.append(tabletDistanceHelp(id == PatchId.TOMBSTONE_TABLET_STRUCTURE ? 1000 : 10000)).append('\n');
+                    output.append(key).append('=').append(properties.getProperty(key, "250000").trim()
+                            .replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")).append('\n');
+                }
                 if (id == PatchId.ASTRAL_PERK_FORMULA) {
                     String formula = properties.getProperty("astralPerkLevelFormula", "prev + 1000 * i * i").trim()
                             .replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r");
@@ -213,7 +258,77 @@ public final class PatchSettings {
 
     public String astralPerkLevelFormula() { return astralPerkLevelFormula; }
 
+    public double lostTabletStructureDistance() {
+        return enabled(PatchId.TOMBSTONE_TABLET_STRUCTURE) ? lostTabletStructureDistance : 1000.0;
+    }
+
+    public double lostTabletExplorationDistance() {
+        return enabled(PatchId.TOMBSTONE_TABLET_EXPLORATION) ? lostTabletExplorationDistance : 10000.0;
+    }
+
     public int villageWaystoneWeight() {
         return villageWaystoneWeight;
+    }
+
+    public static PatchSettings original() {
+        return new PatchSettings(new EnumMap<PatchId, Boolean>(PatchId.class), 3, "prev + 1000 * i * i", 1000, 10000);
+    }
+
+    public static PatchSettings clientPolicy(PatchSettings local, PatchSettings server) {
+        EnumMap<PatchId, Boolean> flags = new EnumMap<>(server.enabled);
+        for (PatchId id : PatchId.values()) if (id.clientOnly()) flags.put(id, local.enabled(id));
+        return new PatchSettings(flags, server.villageWaystoneWeight, server.astralPerkLevelFormula,
+                server.lostTabletStructureDistance, server.lostTabletExplorationDistance);
+    }
+
+    public byte[] encodePolicy() {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream output = new DataOutputStream(bytes);
+            output.writeInt(1);
+            int count = 0;
+            for (PatchId id : PatchId.values()) if (!id.clientOnly()) count++;
+            output.writeInt(count);
+            for (PatchId id : PatchId.values()) if (!id.clientOnly()) {
+                output.writeUTF(id.key);
+                output.writeBoolean(enabled(id));
+            }
+            output.writeInt(villageWaystoneWeight);
+            output.writeInt(lostTabletStructureDistance);
+            output.writeInt(lostTabletExplorationDistance);
+            output.writeUTF(astralPerkLevelFormula.length() <= 2048 ? astralPerkLevelFormula : "prev + 1000 * i * i");
+            output.flush();
+            return bytes.toByteArray();
+        } catch (IOException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    public static PatchSettings decodePolicy(byte[] bytes) {
+        if (bytes.length < 22 || bytes.length > 8192) throw new IllegalArgumentException("Invalid ECT settings packet size");
+        try {
+            DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes));
+            if (input.readInt() != 1) throw new IllegalArgumentException("Unsupported ECT settings protocol");
+            int count = input.readInt();
+            EnumMap<PatchId, Boolean> flags = new EnumMap<>(PatchId.class);
+            if (count < 0 || count > PatchId.values().length) throw new IllegalArgumentException("Invalid ECT settings count");
+            for (int i = 0; i < count; i++) {
+                String key = input.readUTF();
+                PatchId found = null;
+                for (PatchId id : PatchId.values()) if (id.key.equals(key) && !id.clientOnly()) found = id;
+                if (found == null || flags.containsKey(found)) throw new IllegalArgumentException("Unknown or duplicate ECT setting " + key);
+                flags.put(found, input.readBoolean());
+            }
+            for (PatchId id : PatchId.values()) if (!id.clientOnly() && !flags.containsKey(id)) throw new IllegalArgumentException("Missing ECT setting " + id.key);
+            int weight = input.readInt(), structure = input.readInt(), exploration = input.readInt();
+            String formula = input.readUTF();
+            if (weight < 1 || weight > 1000000 || structure < 1000 || structure > 10000000
+                    || exploration < 10000 || exploration > 10000000 || formula.length() > 2048 || input.available() != 0) {
+                throw new IllegalArgumentException("Invalid ECT server settings");
+            }
+            return new PatchSettings(flags, weight, formula, structure, exploration);
+        } catch (IOException error) {
+            throw new IllegalArgumentException("Truncated ECT server settings", error);
+        }
     }
 }

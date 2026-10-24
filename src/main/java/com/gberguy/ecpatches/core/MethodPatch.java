@@ -74,6 +74,10 @@ public abstract class MethodPatch implements Opcodes {
         return settings.enabled(id);
     }
 
+    public int readerFlags() {
+        return 0;
+    }
+
     protected static AbstractInsnNode next(AbstractInsnNode instruction) {
         AbstractInsnNode result = instruction.getNext();
         while (result != null && result.getOpcode() < 0) {

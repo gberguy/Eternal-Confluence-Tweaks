@@ -21,7 +21,7 @@ public final class SaturationGuardEvents {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !settings.enabled(PatchId.PLAYER_SATURATION)) return;
+        if (event.phase != TickEvent.Phase.END || !PatchPolicyHooks.CLIENT.settings(settings, event.player.world.isRemote).enabled(PatchId.PLAYER_SATURATION)) return;
         FoodStats stats = event.player.getFoodStats();
         if (stats.getSaturationLevel() < 0.0F) SaturationField.clear(stats);
     }

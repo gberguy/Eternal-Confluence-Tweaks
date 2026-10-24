@@ -77,6 +77,7 @@ def compile_java(java, sources, destination, dependencies):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--tombstone-jar", type=Path, default=ROOT / "dev-libs/mods/tombstone-1.12.2-4.7.6.jar")
     parser.add_argument("--astral-jar", type=Path, default=ROOT / "dev-libs/mods/astralsorcery-1.12.2-1.10.27.jar")
     parser.add_argument("--original-mods", type=Path)
     parser.add_argument("--patched-mods", type=Path)
@@ -166,6 +167,8 @@ def main():
     archive(tests, test_mcp)
     remap("srg", test_mcp, test_srg, [minecraft_mcp, forge_mcp] + mod_mcp)
     test_dependencies = [classes, tests] + [path for name, path in dependencies.items() if name not in ("forge", "minecraft", "srg", "stable", *MOD_DEPENDENCIES)]
+    if args.tombstone_jar.is_file():
+        test_dependencies.append(args.tombstone_jar)
     command = [java, "--add-opens", "java.base/java.lang=ALL-UNNAMED",
                "-Dorg.apache.logging.log4j.simplelog.StatusLogger.level=OFF",
                "-Dorg.apache.logging.log4j.simplelog.level=OFF"]
@@ -176,7 +179,7 @@ def main():
                        ("cookingJar", dependencies["cooking-for-blockheads"])):
         if path:
             command.append("-Decpatches." + name + "=" + str(path.resolve()))
-    for name, path in (("astralJar", args.astral_jar), ("nutritionJar", args.nutrition_jar), ("spiceOfLifeJar", args.spiceoflife_jar),
+    for name, path in (("tombstoneJar", args.tombstone_jar), ("astralJar", args.astral_jar), ("nutritionJar", args.nutrition_jar), ("spiceOfLifeJar", args.spiceoflife_jar),
                        ("scalingFeastJar", args.scalingfeast_jar), ("vfpJar", args.vfp_jar),
                        ("appleCoreJar", args.applecore_jar), ("solCarrotJar", args.solcarrot_jar)):
         if path.is_file():

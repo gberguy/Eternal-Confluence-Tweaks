@@ -27,7 +27,8 @@ public final class GhostlyShape {
     }
 
     public static boolean shouldIgnore(Object mob, Object target) {
-        return shouldIgnore(mob, target, PatchSettings.current());
+        boolean client = mob instanceof Entity && ((Entity) mob).world.isRemote;
+        return shouldIgnore(mob, target, PatchPolicyHooks.CLIENT.settings(PatchSettings.current(), client));
     }
 
     public static boolean shouldIgnore(Object mob, Object target, PatchSettings settings) {

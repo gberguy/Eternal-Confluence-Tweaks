@@ -6,6 +6,8 @@
 - Follow the existing package, PatchId, PatchSettings, config-generation, event-handler, ASM/coremod, and test conventions. Inspect current implementations before extending them.
 - Each fix must be independently configurable unless the task explicitly specifies otherwise. Uninstalled target mods, disabled patches, and combinations of optional mods must not break startup or unrelated fixes.
 - Keep client/server boundaries correct. Do not eagerly load optional-mod classes from classes loaded unconditionally. Preserve safe fallbacks when a target mod or expected API is missing.
+- In multiplayer, the server's configuration is authoritative for every fix/tweak that is not strictly client-only, including enable/disable switches and numeric settings. Synchronize effective server settings to clients wherever client behavior, calculations, tooltips, or GUI displays depend on them. Client-local settings must not override or contradict server policy, and matching configuration files must not be required. Strictly client-only fixes and preferences may remain locally configured.
+- Handle joining, disconnecting, switching servers, and entering single-player without retaining another server's settings. Startup-time transformations based on client-local configuration must not prevent server authority; use runtime decisions or another suitable design when synchronization is required. Define safe behavior when connecting to a server without ECT. Report any limitation that prevents server authority before calling the work complete.
 
 ## Changes and scope
 - Implement only the requested behavior. Preserve working patches and unrelated functionality; avoid speculative refactors, cleanup, or dependency updates.
@@ -27,6 +29,7 @@
 - Use the existing Gradle wrapper and build setup. The local environment already configures Gradle's Java runtime; do not override `JAVA_HOME` or `org.gradle.java.home` without a demonstrated reason. The mod itself must remain Java 8 compatible.
 - After code changes, run `python tools/build.py`, `.\gradlew.bat build`, relevant tests, and `git diff --check` where the environment permits. Remember that Git's normal diff does not show untracked files.
 - Check that the generated ECT JAR does not include optional dependency classes. Distinguish compilation/ASM tests from actual in-game verification.
+- For fixes/tweaks that are not strictly client-only, test mismatched client/server switches and numeric settings, server-policy application on the client, and removal of stale settings across connection changes. Verify both gameplay behavior and any dependent client display.
 - If a tool, dependency, or test is unavailable, say exactly which validation was not performed. Do not assert an in-game fix without an in-game test.
 
 ## Completion report

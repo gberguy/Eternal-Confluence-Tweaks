@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.4.10] - 2026-10-24
+
+### Added
+
+- Added independently configurable Corail Tombstone Lost Tablet distance tweaks for newly awakened Village/Treasure and Exploration destinations. Both Gaussian offset multipliers default to `250000`; existing awakened destinations and other structure searches remain unchanged.
+- Added independent Exploration Lost Tablet exclusion of vanilla Ocean and Deep Ocean biomes. Exhausted searches defer awakening without breaking the tablet; other biomes remain eligible.
+- Added `tombstoneDisableSeasonalPerkBonuses` to disable temporary Halloween, Christmas, Easter, and April Fools perk additions and the holiday bonus indicator. Earned perk levels, saved knowledge, equipment bonuses, and other holiday effects are preserved.
+
+### Changed
+
+- Made server settings authoritative for every shared tweak, including enable switches and numeric values, with synchronization before login. Client-only sorting and HUD preferences remain local, and received settings do not overwrite client config files.
+- Prepared shared bytecode fixes independently of client-local switches and added runtime selection of original or corrected behavior. Updated registration-time and cached behavior to follow server policy, with stale settings cleared across connection changes.
+- Required compatible ECT clients when enabled shared fixes affect client behavior, while retaining support for clients without ECT when only server-side fixes are active. Older ECT peers without settings synchronization are rejected; clients joining servers without ECT use original shared behavior.
+- Kept Astral Sorcery formula validation authoritative on the server so conflicting client-local settings cannot prevent joining a compatible server.
+- Removed generated restart and matching-config reminders while preserving config values and custom notes. Updated the README with the new Tombstone tweaks and multiplayer configuration behavior.
+- Added server-authority and connection-lifecycle requirements to the repository's agent instructions.
+
+### Validation
+
+- Added automated coverage for Tombstone released-JAR transformations and linkage, destination selection, seasonal perk and equipment behavior, server/client setting mismatches, handshake validation, connection changes, optional mods, and startup behavior.
+- Passed the standalone build with 222 tests under each of ASM 5 and ASM 9, the Gradle build with 205 passing tests, and all nine build-tool tests. Fixture-dependent checks were skipped where inputs were unavailable. Verified that the release JAR contains only ECT classes with Java 8 bytecode.
+- The project owner reported passing initial in-game tests. A singleplayer log confirms successful shared-settings and Astral-threshold synchronization; further dedicated-server testing remains pending.
+
 ## [0.4.9] - 2026-10-19
 
 ### Added

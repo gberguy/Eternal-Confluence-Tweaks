@@ -1,6 +1,10 @@
 package com.gberguy.ecpatches.core;
 
 public enum PatchId {
+    TOMBSTONE_SEASONAL_PERKS("tombstoneDisableSeasonalPerkBonuses", "tombstone", "Corail Tombstone - Seasonal perk bonuses", "Disables automatic Halloween, Christmas, Easter, and April Fools perk-level bonuses and their holiday bonus icon. Preserves earned perk levels, equipment bonuses, and other holiday effects.", "tombstone-1.12.2-4.7.6"),
+    TOMBSTONE_TABLET_STRUCTURE("tombstoneLostTabletStructureDistance", "tombstone", "Corail Tombstone - Lost Tablet structures", "Uses a configurable Gaussian offset multiplier for newly awakened Village and Treasure Lost Tablets. Does not change other structure searches.", "tombstone-1.12.2-4.7.6"),
+    TOMBSTONE_TABLET_EXPLORATION("tombstoneLostTabletExplorationDistance", "tombstone", "Corail Tombstone - Lost Tablet exploration", "Uses a separate configurable Gaussian offset multiplier for newly awakened Exploration Lost Tablets. Preserves the original +500 offsets.", "tombstone-1.12.2-4.7.6"),
+    TOMBSTONE_TABLET_OCEANS("tombstoneLostTabletExcludeOceans", "tombstone", "Corail Tombstone - Lost Tablet exploration", "Excludes only minecraft:ocean and minecraft:deep_ocean from new Exploration destinations, independently of the distance toggle. Other biomes remain eligible. Exhausted searches defer awakening without breaking the tablet.", "tombstone-1.12.2-4.7.6"),
     CFB_MISSING_TOOLS_SORT("cookingForBlockheadsMissingToolsSort", "cookingforblockheads", "Cooking for Blockheads", "Adds a client-side wrench sort button: craftable recipes first, recipes missing tools (including ovens) last, with A-Z names within each group. Does not hide recipes or change crafting.", "CookingForBlockheads_1.12.2-6.5.0"),
     ASTRAL_PERK_FORMULA("astralPerkLevelFormulaEnabled", "astralsorcery", "Astral Sorcery", "Uses a configurable cumulative perk XP formula in local worlds and on the server. Clients use server thresholds regardless of local settings.", "astralsorcery-1.12.2-1.10.27"),
     BLOOD_ARSENAL("bloodArsenalSlateItem", "bloodarsenal", "Blood Arsenal", "Fixes compressed slate variants having incorrect names and crafting behavior. Ensures each compressed slate uses the correct item variant.", "BloodArsenal-1.12.2-2.2.2-31"),
@@ -28,6 +32,15 @@ public enum PatchId {
 
     public boolean ghostly() {
         return this == LYCANITES_GHOST || this == WIZARDRY_GHOST || this == ANCIENT_GHOST || this == TORO_GHOST;
+    }
+
+    public boolean clientOnly() {
+        return this == CFB_MISSING_TOOLS_SORT || this == SCALING_FEAST_SATURATION_HUD;
+    }
+
+    public boolean requiresClientPolicy() {
+        return this == TOMBSTONE_SEASONAL_PERKS || this == BLOOD_ARSENAL || this == ROOTS
+                || this == VFP_FOOD || this == VFP_FOOD_VALUES || this == PLAYER_SATURATION;
     }
 
     PatchId(String key, String modId, String modName, String description, String testedVersions) {

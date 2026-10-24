@@ -19,6 +19,7 @@ public final class PatchTransformer implements IClassTransformer {
     private static final Map<String, MethodPatch> PATCHES;
     private static final Map<String, List<MethodPatch>> TARGETS;
     private final PatchSettings settings;
+    private final boolean serverPolicy;
 
     static {
         Map<String, MethodPatch> patches = new LinkedHashMap<>();
@@ -31,6 +32,8 @@ public final class PatchTransformer implements IClassTransformer {
         modules.add(new VfpFoodValuesPatch());
         modules.add(new ScalingFeastSaturationHudPatch());
         modules.add(new CookingSortRefreshPatch());
+        modules.add(new TombstoneLostTabletPatch());
+        modules.addAll(Arrays.asList(TombstoneSeasonalPerksPatch.create()));
         for (MethodPatch patch : modules) {
             String key = patch.className + "#" + patch.methodName + patch.descriptor;
             if (patches.put(key, patch) != null) {
@@ -43,11 +46,16 @@ public final class PatchTransformer implements IClassTransformer {
     }
 
     public PatchTransformer() {
-        this.settings = null;
+        this(null, true);
     }
 
     public PatchTransformer(PatchSettings settings) {
+        this(settings, false);
+    }
+
+    public PatchTransformer(PatchSettings settings, boolean serverPolicy) {
         this.settings = settings;
+        this.serverPolicy = serverPolicy;
     }
 
     public static Map<String, MethodPatch> patches() {
@@ -76,17 +84,20 @@ public final class PatchTransformer implements IClassTransformer {
     private byte[] apply(MethodPatch patch, byte[] basicClass) {
         try {
             PatchSettings options = settings == null ? PatchSettings.current() : settings;
-            if (!patch.enabled(options)) {
+            boolean dispatched = serverPolicy && !patch.id.clientOnly() && patch.id != PatchId.ASTRAL_PERK_FORMULA;
+            if (!dispatched && !patch.enabled(options)) {
                 LOG.info("{}: disabled", patch.id.key);
                 return basicClass;
             }
             ClassNode node = new ClassNode();
-            new ClassReader(basicClass).accept(node, 0);
+            new ClassReader(basicClass).accept(node, patch.readerFlags());
+            if (dispatched && PolicyMethodDispatch.installed(node, patch)) return basicClass;
             MethodPatch.Result result = patch.apply(node);
             if (result == MethodPatch.Result.APPLIED) {
                 ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
                 node.accept(writer);
                 byte[] output = writer.toByteArray();
+                if (dispatched) output = PolicyMethodDispatch.install(patch, basicClass, output);
                 LOG.info("{}: applied to {}", patch.id.key, patch.className);
                 return output;
             }

@@ -90,6 +90,11 @@ public class CookingSortLifecycleTest implements Opcodes {
         initialize.instructions.add(new InsnNode(RETURN));
         astral.methods.add(initialize);
         definitions.put(network, bytes(astral));
+        ClassNode policy = base("com/gberguy/ecpatches/runtime/PatchPolicyNetwork");
+        MethodNode installPolicy = method(ACC_PUBLIC | ACC_STATIC, "initialize", "()V");
+        installPolicy.instructions.add(new InsnNode(RETURN));
+        policy.methods.add(installPolicy);
+        definitions.put(policy.name, bytes(policy));
 
         ClassLoader isolated = new ClassLoader(getClass().getClassLoader()) {
             @Override
