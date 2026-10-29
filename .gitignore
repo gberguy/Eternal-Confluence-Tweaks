@@ -27,3 +27,4 @@ logs
 __pycache__
 
 /dev-libs/
+/AGENTS.md

@@ -10,8 +10,10 @@ public final class GhostlyPatches {
     public static MethodPatch[] create() {
         return new MethodPatch[]{
             new GhostlyTargetPatch("net.minecraft.entity.ai.EntityAITarget", "func_179445_a", "(Lnet/minecraft/entity/EntityLiving;Lnet/minecraft/entity/EntityLivingBase;ZZ)Z",
-                    new String[]{"c113d04b382bb25e3f28c182d5b65b7b54d2ee8b86420a50d978235cc3c079c5", "eac00dfbec43b1a2ae5996ea51eb392ed2f8afe275500da35c87d6287ebb827e"},
-                    new String[]{"14de443983ee462c6a81f5e2156f9f3b8dc78a10f022943bccb601451c42a5ef", "2d54ee595818746d008037ae77af1ba1816b83f827ea63d244f6caa75913d79c"},
+                    new String[]{"c113d04b382bb25e3f28c182d5b65b7b54d2ee8b86420a50d978235cc3c079c5", "eac00dfbec43b1a2ae5996ea51eb392ed2f8afe275500da35c87d6287ebb827e",
+                            "a7c9407d0e419173e89f052d440d4c926b2a6de622bdd4f6dcae8dd67af5e497", "461d46f15b430c6456ea2614ebbb7193e9882f954abd057de6ebacd4578303ce"},
+                    new String[]{"14de443983ee462c6a81f5e2156f9f3b8dc78a10f022943bccb601451c42a5ef", "2d54ee595818746d008037ae77af1ba1816b83f827ea63d244f6caa75913d79c",
+                            "68f30c0adacb071cf6d88ff71701eb62870c100fb9388e794a8160992adcea1f", "5091489e1edd56c33216a3d010d72645606edef88a457b6480ad662e29d151e0"},
                     null, null, LYCANITES_GHOST, WIZARDRY_GHOST, ANCIENT_GHOST, TORO_GHOST),
             new GhostlyTargetPatch("electroblob.wizardry.entity.living.EntityEvilWizard", "lambda$initEntityAI$0", "(Lnet/minecraft/entity/Entity;)Z",
                     new String[]{"2d139c49e145f5f913fced380aa7781b50de969b705add955fceafefef349baa", "98a9016ea2d8ec5b1e7a3e67723edf048b0e924477a56ab8c3543b41e23aa254"},
@@ -37,6 +39,14 @@ public final class GhostlyPatches {
                     new String[]{"78606972ddcd88df5c186e5e58639a132a30e7bfc1be4b391dcffa166ea75f0f", "78606972ddcd88df5c186e5e58639a132a30e7bfc1be4b391dcffa166ea75f0f"},
                     new String[]{"05905136bd908ba4b31a4658cff1182386a1dcb600c29d79fb6024dd75916cdf", "05905136bd908ba4b31a4658cff1182386a1dcb600c29d79fb6024dd75916cdf"},
                     "this$0", "net/torocraft/toroquest/entities/EntityMonolithEye", TORO_GHOST),
+            new GhostlyTargetPatch("com.lycanitesmobs.core.entity.BaseCreatureEntity", "canAttackEntity", "(Lnet/minecraft/entity/EntityLivingBase;)Z",
+                    new String[]{"0bd2349c3f1d3c95f9cc2a9352db8d4c5f1770fe2bb1592aff21f2d199cf0326", "9f845c28fbae514dcb3641a5358c6981189dbd5db51e877e182b48c7af179175"},
+                    new String[]{"5d6a5368ca29c01c6ac50e9ffa2a724c39b6cf93bf214340872ba39797d3d505", "889398f5844c5087846c11e1fc066a991d6aab36f51706daf94fdfa29f41b3c1"},
+                    null, null, LYCANITES_GHOST),
+            new GhostlyTargetPatch("com.lycanitesmobs.core.entity.BaseCreatureEntity", "attackMelee", "(Lnet/minecraft/entity/Entity;D)Z",
+                    new String[]{"ee735ec3544fd2d0443713e2ae015b5e2c1e1dcfce1a190155cb6c531c674818", "bba8bbc8edd11ca3cc29f88e1231d59bf86c975de7b5885b998fe36e387ecda0"},
+                    new String[]{"54c6b96da85b69c7d106f2f9da02cec156c93901876ae15e995532c3c8a28fb1", "1286c4d3511e0134fb9c2042ea4633546301bd37f68cc639dd87433a0b854059"},
+                    null, null, LYCANITES_GHOST),
         };
     }
 }

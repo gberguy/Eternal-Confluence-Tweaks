@@ -86,6 +86,44 @@ public class GhostlyBehaviorTest {
     }
 
     @Test
+    void effectiveClientSettingsFollowServerAndResetAcrossConnections() throws Exception {
+        java.lang.reflect.Field current = PatchSettings.class.getDeclaredField("current");
+        current.setAccessible(true);
+        Object previous = current.get(null);
+        PatchPolicySession session = com.gberguy.ecpatches.runtime.PatchPolicyHooks.CLIENT;
+        Object first = new Object(), second = new Object(), vanilla = new Object();
+        EntityLiving mob = mob("lycanitesmobs");
+        EntityPlayer player = new EntityPlayer();
+        player.activePotion = Potion.registered = new Potion();
+        PatchSettings enabled = settings(PatchId.LYCANITES_GHOST), disabled = settings(null);
+        try {
+            current.set(null, disabled);
+            mob.world.isRemote = true;
+            session.observe(first, true);
+            assertTrue(session.accept(first, enabled));
+            assertTrue(GhostlyShape.shouldIgnore(mob, player));
+            mob.world.isRemote = false;
+            assertFalse(GhostlyShape.shouldIgnore(mob, player));
+            mob.world.isRemote = true;
+            current.set(null, enabled);
+            session.observe(second, true);
+            assertFalse(GhostlyShape.shouldIgnore(mob, player));
+            assertTrue(session.accept(second, disabled));
+            assertFalse(GhostlyShape.shouldIgnore(mob, player));
+            assertFalse(session.accept(first, enabled));
+            session.end(second);
+            assertTrue(GhostlyShape.shouldIgnore(mob, player));
+            session.observe(vanilla, false);
+            assertFalse(GhostlyShape.shouldIgnore(mob, player));
+        } finally {
+            session.end(vanilla);
+            session.end(second);
+            session.end(first);
+            current.set(null, previous);
+        }
+    }
+
+    @Test
     void disabledAndClientTargetsAreUntouched() throws Exception {
         EntityPlayer player = new EntityPlayer();
         player.activePotion = Potion.registered = new Potion();

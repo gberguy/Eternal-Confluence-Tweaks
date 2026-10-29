@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.11] - 2026-10-29
+
+### Fixed
+
+- Restored the shared Ghostly Shape targeting hook for the equivalent recompiled Minecraft method used by Cleanroom 0.7.12. Existing Forge targets remain supported, and unknown bytecode still skips safely.
+- Extended `lycanitesGhostlyShape` to Lycanites' shared attack-eligibility and melee methods so protected players cannot be attacked through those paths, including Raiko's melee-triggered pickup. The existing server-authoritative switch controls the additional guards.
+
+### Validation
+
+- Added regression coverage for recompiled targeting bytecode, released Lycanites methods and Raiko's pickup branch, mismatched client/server switches, connection changes, disabled settings, absent potions, and ordinary targets.
+- Passed 274 tests under each of ASM 5 and ASM 9, the Gradle build with 274 passing tests, and all nine build-tool tests. Unavailable fixture-dependent checks were skipped. Verified Java 8 bytecode and no bundled optional dependency classes.
+- The project owner reported a successful in-game retest of the Lycanites Ghostly Shape fix.
+
 ## [0.4.10] - 2026-10-24
 
 ### Added
