@@ -9,7 +9,6 @@ import org.objectweb.asm.Opcodes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class MorechidsRuntimeTest {
     @TempDir Path directory;
@@ -22,9 +21,8 @@ public class MorechidsRuntimeTest {
 
     @Test
     void repairedGeneratorCreatesWorkingCustomFlowers() throws Exception {
-        assumeTrue(System.getProperty("ecpatches.originalMods") != null, "Original mod fixtures not supplied");
         MethodPatch patch = new MorechidsPatch();
-        byte[] original = PatchFixtureTest.fixture(patch, "ecpatches.originalMods");
+        byte[] original = ModFixtures.read(patch, false);
         Class<?> broken = new GeneratorLoader().define(patch.className, original);
         boolean modernAsm;
         try {

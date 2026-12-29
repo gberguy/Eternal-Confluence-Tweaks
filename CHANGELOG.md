@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.4.12] - 2026-12-28
+
+### Fixed
+
+- Restored `tombstoneDisableSeasonalPerkBonuses` and the Knowledge of Death holiday icon fix for Corail Tombstone 4.8.1. Tombstone 4.8.1 retains Halloween and Christmas and removes Easter and April Fools. ECT recognizes the removed Concentration and Memento Mori bonus methods without logging unsupported targets.
+- Retained Tombstone 4.7.6 support for all four events. Earned levels, equipment bonuses, other holiday effects, and the server's control of the setting are preserved.
+
+### Changed
+
+- Updated tested versions for the Tombstone integrations and Nutrition UEL 4.17.0. Existing Nutrition UEL 4.16.0 support is preserved.
+- Made Gradle and standalone tests select the same supported mod versions from `dev-libs/mods/` and the legacy `dev-libs/` layout. Corrected the Witchery Villages fixture and enabled original-mod checks independently of the historical Bansoukou comparisons.
+
+### Validation
+
+- Passed 315 tests in the extended Gradle suite and 315 tests under each of ASM 5 and ASM 9 with Tombstone 4.7.6 and 4.8.1. The historical Bansoukou comparison requires unavailable fixtures. All 13 build-tool tests passed.
+- The project owner confirmed that the Tombstone compatibility test build showed zero perk levels and no seasonal bonus icon during Christmas in Eternal Confluence under Cleanroom. The owner also reported successful transformations without unsupported-target warnings or transformation failures.
+- Confirmed matching Nutrition handler fingerprints on 4.16.0 and 4.17.0. The project owner reported successful patch application on 4.17.0 in Eternal Confluence. In-game validation of the final serving on that version is pending.
+
 ## [0.4.11] - 2026-10-29
 
 ### Fixed

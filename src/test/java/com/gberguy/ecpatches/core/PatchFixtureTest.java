@@ -1,16 +1,12 @@
 package com.gberguy.ecpatches.core;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.LinkedHashMap;
-import com.gberguy.ecpatches.core.patches.GhostlyTargetPatch;
 import java.util.Map;
 import java.util.Properties;
-import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DynamicTest;
@@ -30,23 +26,11 @@ public class PatchFixtureTest {
 
     @BeforeEach
     void setup() {
-        assumeTrue(System.getProperty("ecpatches.originalMods") != null, "Original mod fixtures not supplied");
-        assumeTrue(System.getProperty("ecpatches.patchedMods") != null, "Bansoukou fixtures not supplied");
         transformer = new PatchTransformer(PatchSettings.read(directory.resolve("patches.cfg").toFile()));
     }
 
-    public static byte[] fixture(MethodPatch patch, String property) throws Exception {
-        String jar = patch.id == PatchId.BLOOD_ARSENAL ? "BloodArsenal-1.12.2-2.2.2-31.jar"
-                : patch.id == PatchId.ROOTS ? "Roots-1.12.2-3.1.9.2.jar"
-                : patch.id == PatchId.MORECHIDS ? "morechids-1.3.0.jar" : "lycanitesmobs-1.12.2-2.0.8.10.jar";
-        try (JarFile archive = new JarFile(Paths.get(System.getProperty(property), jar).toFile());
-             InputStream input = archive.getInputStream(archive.getJarEntry(patch.className.replace('.', '/') + ".class"))) {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return output.toByteArray();
-        }
+    private static Stream<MethodPatch> patches() {
+        return PatchTransformer.patches().values().stream().filter(ModFixtures::usesOriginalMods);
     }
 
     private static ClassNode node(byte[] bytes) {
@@ -80,24 +64,22 @@ public class PatchFixtureTest {
     }
 
     @TestFactory
-    Stream<DynamicTest> reproducesAllFiveFixesAndPreservesOtherMethods() {
-        return PatchTransformer.patches().values().stream().filter(p -> p.id != PatchId.TOMBSTONE_TABLET_STRUCTURE && p.id != PatchId.TOMBSTONE_SEASONAL_PERKS && !(p instanceof GhostlyTargetPatch) && p.id != PatchId.ASTRAL_PERK_FORMULA && p.id != PatchId.WAYSTONES_VILLAGE && p.id != PatchId.NUTRITION_LUNCHBOX && p.id != PatchId.SCALING_FEAST_SATURATION_HUD && p.id != PatchId.VFP_FOOD && p.id != PatchId.VFP_FOOD_VALUES && p.id != PatchId.CFB_MISSING_TOOLS_SORT).map(patch -> DynamicTest.dynamicTest(patch.id.name(), () -> {
-            byte[] original = fixture(patch, "ecpatches.originalMods");
-            byte[] replacement = fixture(patch, "ecpatches.patchedMods");
+    Stream<DynamicTest> transformsOnceAndPreservesOtherMethods() {
+        return patches().map(patch -> DynamicTest.dynamicTest(patch.id.name(), () -> {
+            byte[] original = ModFixtures.read(patch, false);
             byte[] output = transformer.transform(patch.className, patch.className, original);
             assertNotSame(original, output);
             new ClassReader(output).accept(new CheckClassAdapter(new ClassWriter(0), true), 0);
-            assertEquals(MethodFingerprint.of(target(node(replacement), patch)), MethodFingerprint.of(target(node(output), patch)));
+            assertEquals(MethodPatch.Result.ALREADY_PRESENT, patch.apply(node(output)));
             assertEquals(otherMethods(node(original), patch), otherMethods(node(output), patch));
             assertSame(output, transformer.transform(patch.className, patch.className, output));
-            assertSame(replacement, transformer.transform(patch.className, patch.className, replacement));
         }));
     }
 
     @TestFactory
     Stream<DynamicTest> skipsChangedOrRemovedMethods() {
-        return PatchTransformer.patches().values().stream().filter(p -> p.id != PatchId.TOMBSTONE_TABLET_STRUCTURE && p.id != PatchId.TOMBSTONE_SEASONAL_PERKS && !(p instanceof GhostlyTargetPatch) && p.id != PatchId.ASTRAL_PERK_FORMULA && p.id != PatchId.WAYSTONES_VILLAGE && p.id != PatchId.NUTRITION_LUNCHBOX && p.id != PatchId.SCALING_FEAST_SATURATION_HUD && p.id != PatchId.VFP_FOOD && p.id != PatchId.VFP_FOOD_VALUES && p.id != PatchId.CFB_MISSING_TOOLS_SORT).map(patch -> DynamicTest.dynamicTest(patch.id.name(), () -> {
-            ClassNode changed = node(fixture(patch, "ecpatches.originalMods"));
+        return patches().map(patch -> DynamicTest.dynamicTest(patch.id.name(), () -> {
+            ClassNode changed = node(ModFixtures.read(patch, false));
             target(changed, patch).instructions.insert(new InsnNode(Opcodes.NOP));
             byte[] input = bytes(changed);
             assertSame(input, transformer.transform(patch.className, patch.className, input));
@@ -109,13 +91,13 @@ public class PatchFixtureTest {
 
     @TestFactory
     Stream<DynamicTest> switchesAreIndependent() {
-        return PatchTransformer.patches().values().stream().filter(p -> p.id != PatchId.TOMBSTONE_TABLET_STRUCTURE && p.id != PatchId.TOMBSTONE_SEASONAL_PERKS && !(p instanceof GhostlyTargetPatch) && p.id != PatchId.ASTRAL_PERK_FORMULA && p.id != PatchId.WAYSTONES_VILLAGE && p.id != PatchId.NUTRITION_LUNCHBOX && p.id != PatchId.SCALING_FEAST_SATURATION_HUD && p.id != PatchId.VFP_FOOD && p.id != PatchId.VFP_FOOD_VALUES && p.id != PatchId.CFB_MISSING_TOOLS_SORT).map(disabled -> DynamicTest.dynamicTest(disabled.id.name(), () -> {
+        return patches().map(disabled -> DynamicTest.dynamicTest(disabled.id.name(), () -> {
             Path file = directory.resolve(disabled.id.name() + ".cfg");
             Files.write(file, (disabled.id.key + "=false\n").getBytes(StandardCharsets.UTF_8));
             PatchTransformer configured = new PatchTransformer(PatchSettings.read(file.toFile()));
             for (MethodPatch patch : PatchTransformer.patches().values()) {
-                if (patch.id == PatchId.TOMBSTONE_TABLET_STRUCTURE || patch.id == PatchId.TOMBSTONE_SEASONAL_PERKS || patch instanceof GhostlyTargetPatch || patch.id == PatchId.ASTRAL_PERK_FORMULA || patch.id == PatchId.WAYSTONES_VILLAGE || patch.id == PatchId.NUTRITION_LUNCHBOX || patch.id == PatchId.SCALING_FEAST_SATURATION_HUD || patch.id == PatchId.VFP_FOOD || patch.id == PatchId.VFP_FOOD_VALUES || patch.id == PatchId.CFB_MISSING_TOOLS_SORT) continue;
-                byte[] input = fixture(patch, "ecpatches.originalMods");
+                if (!ModFixtures.usesOriginalMods(patch)) continue;
+                byte[] input = ModFixtures.read(patch, false);
                 byte[] output = configured.transform(patch.className, patch.className, input);
                 if (patch == disabled) assertSame(input, output);
                 else assertNotSame(input, output);
@@ -125,35 +107,52 @@ public class PatchFixtureTest {
 
     @TestFactory
     Stream<DynamicTest> supportsDevelopmentNames() {
-        return PatchTransformer.patches().values().stream().filter(p -> p.id != PatchId.TOMBSTONE_TABLET_STRUCTURE && p.id != PatchId.TOMBSTONE_SEASONAL_PERKS && !(p instanceof GhostlyTargetPatch) && p.id != PatchId.ASTRAL_PERK_FORMULA && p.id != PatchId.WAYSTONES_VILLAGE && p.id != PatchId.NUTRITION_LUNCHBOX && p.id != PatchId.SCALING_FEAST_SATURATION_HUD && p.id != PatchId.VFP_FOOD && p.id != PatchId.VFP_FOOD_VALUES && p.id != PatchId.CFB_MISSING_TOOLS_SORT).map(patch -> DynamicTest.dynamicTest(patch.id.name(), () -> {
+        return patches().map(patch -> DynamicTest.dynamicTest(patch.id.name(), () -> {
             Properties mappings = new Properties();
-            try (InputStream input = getClass().getResourceAsStream("/ecpatches/minecraft-names.properties")) {
-                mappings.load(input);
-            }
-            ClassNode original = node(fixture(patch, "ecpatches.originalMods"));
-            for (Object value : original.methods) {
-                MethodNode method = (MethodNode) value;
-                method.name = mappings.getProperty(method.name, method.name);
-                for (AbstractInsnNode instruction : method.instructions.toArray()) {
-                    if (instruction instanceof MethodInsnNode) {
-                        MethodInsnNode call = (MethodInsnNode) instruction;
-                        call.name = mappings.getProperty(call.name, call.name);
-                    } else if (instruction instanceof FieldInsnNode) {
-                        FieldInsnNode field = (FieldInsnNode) instruction;
-                        field.name = mappings.getProperty(field.name, field.name);
-                    }
-                }
-            }
-            byte[] input = bytes(original);
+            byte[] input = developmentInput(patch, mappings);
             byte[] output = transformer.transform(patch.className, patch.className, input);
             assertNotSame(input, output);
             new ClassReader(output).accept(new CheckClassAdapter(new ClassWriter(0), true), 0);
-            assertEquals(MethodFingerprint.of(target(node(fixture(patch, "ecpatches.patchedMods")), patch)),
-                    MethodFingerprint.of(target(node(output), patch)));
+            assertEquals(MethodPatch.Result.ALREADY_PRESENT, patch.apply(node(output)));
             for (AbstractInsnNode instruction : target(node(output), patch).instructions.toArray()) {
                 if (instruction instanceof MethodInsnNode) assertFalse(mappings.containsKey(((MethodInsnNode) instruction).name));
                 if (instruction instanceof FieldInsnNode) assertFalse(mappings.containsKey(((FieldInsnNode) instruction).name));
             }
+        }));
+    }
+
+    private static byte[] developmentInput(MethodPatch patch, Properties mappings) throws Exception {
+        try (InputStream input = PatchFixtureTest.class.getResourceAsStream("/ecpatches/minecraft-names.properties")) {
+            mappings.load(input);
+        }
+        ClassNode original = node(ModFixtures.read(patch, false));
+        for (Object value : original.methods) {
+            MethodNode method = (MethodNode) value;
+            method.name = mappings.getProperty(method.name, method.name);
+            for (AbstractInsnNode instruction : method.instructions.toArray()) {
+                if (instruction instanceof MethodInsnNode) {
+                    MethodInsnNode call = (MethodInsnNode) instruction;
+                    call.name = mappings.getProperty(call.name, call.name);
+                } else if (instruction instanceof FieldInsnNode) {
+                    FieldInsnNode field = (FieldInsnNode) instruction;
+                    field.name = mappings.getProperty(field.name, field.name);
+                }
+            }
+        }
+        return bytes(original);
+    }
+
+    @TestFactory
+    Stream<DynamicTest> matchesBansoukouInBothNameEnvironments() {
+        assumeTrue(System.getProperty("ecpatches.patchedMods") != null, "Bansoukou fixtures not supplied");
+        return patches().map(patch -> DynamicTest.dynamicTest(patch.id.name(), () -> {
+            byte[] replacement = ModFixtures.patched(patch);
+            String expected = MethodFingerprint.of(target(node(replacement), patch));
+            for (byte[] input : new byte[][]{ModFixtures.read(patch, false), developmentInput(patch, new Properties())}) {
+                byte[] output = transformer.transform(patch.className, patch.className, input);
+                assertEquals(expected, MethodFingerprint.of(target(node(output), patch)));
+            }
+            assertSame(replacement, transformer.transform(patch.className, patch.className, replacement));
         }));
     }
 }

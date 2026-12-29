@@ -27,7 +27,7 @@ public class TombstoneLostTabletTest implements Opcodes {
     @BeforeEach
     void fixture() throws Exception {
         String path = System.getProperty("ecpatches.tombstoneJar");
-        assumeTrue(path != null, "Tombstone 4.7.6 fixture not supplied");
+        assumeTrue(path != null, "Tombstone fixture not supplied");
         try (JarFile jar = new JarFile(path); InputStream input = jar.getInputStream(jar.getJarEntry(TombstoneLostTabletPatch.TARGET.replace('.', '/') + ".class"))) {
             original = read(input);
         }

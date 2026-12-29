@@ -15,6 +15,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "standalone"
+PROJECT = dict(re.findall(r"^[ \t]*([\w.]+)[ \t]*=[ \t]*(.*?)[ \t]*$", (ROOT / "gradle.properties").read_text(), re.M))
+FIXTURES = dict(line.split("=", 1) for line in (ROOT / "src/test/resources/fixtures.properties").read_text().splitlines())
+GHOSTLY = ("lycanitesJar", "wizardryJar", "toroQuestJar")
+ORIGINAL = ("bloodArsenalJar", "rootsJar", "morechidsJar", "lycanitesJar", "witcheryWallsJar")
 DEPENDENCIES = {
     "forge": ("https://maven.minecraftforge.net/net/minecraftforge/forge/1.12.2-14.23.5.2859/forge-1.12.2-14.23.5.2859-universal.jar", "bd8314729d787e35164476d75afb337afb9783917e4f6fa1f77f049adba22f2d"),
     "guava": ("https://repo.maven.apache.org/maven2/com/google/guava/guava/21.0/guava-21.0.jar", "972139718abc8a4893fa78cba8cf7b2c903f35c97aaf44fa3031b0669948b480"),
@@ -45,7 +49,7 @@ def download(name):
     path = BUILD / "dependencies" / (name + ".jar")
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
-        request = urllib.request.Request(url, headers={"User-Agent": "EternalConfluenceTweaks-build/0.4.6"})
+        request = urllib.request.Request(url, headers={"User-Agent": "EternalConfluenceTweaks-build/" + PROJECT["mod_version"]})
         for attempt in range(1, 4):
             print(f"Downloading {name} (attempt {attempt}/3): {url}", flush=True)
             try:
@@ -75,27 +79,44 @@ def compile_java(java, sources, destination, dependencies):
                     "-d", str(destination)] + list(map(str, sources)), check=True, cwd=ROOT)
 
 
+def fixture_path(key, override=None, original_mods=None, ghostly_mods=None):
+    if override is not None:
+        return override.resolve()
+    if key in GHOSTLY and ghostly_mods is not None:
+        return (ghostly_mods / FIXTURES[key]).resolve()
+    if key in ORIGINAL and original_mods is not None:
+        return (original_mods / FIXTURES[key]).resolve()
+    libs = ROOT / "dev-libs"
+    directories = [libs / "mods", libs]
+    if key in GHOSTLY:
+        directories.append(libs / "ghostly")
+    for name in FIXTURES[key].split(","):
+        for directory in directories:
+            candidate = directory / name
+            if candidate.is_file():
+                return candidate
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tombstone-jar", type=Path, default=ROOT / "dev-libs/mods/tombstone-1.12.2-4.7.6.jar")
-    parser.add_argument("--astral-jar", type=Path, default=ROOT / "dev-libs/mods/astralsorcery-1.12.2-1.10.27.jar")
+    for key in FIXTURES:
+        parser.add_argument("--" + key[:-3].lower() + "-jar", dest=key, type=Path)
     parser.add_argument("--original-mods", type=Path)
     parser.add_argument("--patched-mods", type=Path)
     parser.add_argument("--ghostly-mods", type=Path)
-    parser.add_argument("--waystones-jar", type=Path)
-    parser.add_argument("--nutrition-jar", type=Path, default=ROOT / "dev-libs/Nutrition-UEL-4.16.0.jar")
-    parser.add_argument("--spiceoflife-jar", type=Path, default=ROOT / "dev-libs/SpiceOfLife-mc1.12-1.3.12.jar")
-    parser.add_argument("--scalingfeast-jar", type=Path, default=ROOT / "dev-libs/scalingfeast-1.10.4.jar")
-    parser.add_argument("--vfp-jar", type=Path, default=ROOT / "dev-libs/vanillafoodpantry-mc1.12.2-4.3.1.jar")
-    parser.add_argument("--applecore-jar", type=Path, default=ROOT / "dev-libs/AppleCore-mc1.12.2-3.4.0.jar")
-    parser.add_argument("--solcarrot-jar", type=Path, default=ROOT / "dev-libs/solcarrot-1.12.2-1.8.4.jar")
     args = parser.parse_args()
-    if bool(args.original_mods) != bool(args.patched_mods):
-        parser.error("Provide both --original-mods and --patched-mods for fixture tests")
+    fixtures = {}
+    for key in FIXTURES:
+        path = fixture_path(key, getattr(args, key), args.original_mods, args.ghostly_mods)
+        if path is not None and path.is_file():
+            fixtures[key] = path
+        elif path is not None or key not in ("cookingJar", "witcheryWallsJar"):
+            print("Unavailable fixture", key, path or FIXTURES[key])
     java = str(Path(os.environ["JAVA_HOME"]) / "bin" / "java") if "JAVA_HOME" in os.environ else shutil.which("java")
     if not java:
         parser.error("A JDK 17 or newer is required")
-    properties = dict(re.findall(r"^[ \t]*([\w.]+)[ \t]*=[ \t]*(.*?)[ \t]*$", (ROOT / "gradle.properties").read_text(), re.M))
+    properties = PROJECT
     dependencies = {name: download(name) for name in DEPENDENCIES}
     mapping_tools = BUILD / "mapping-tools"
     compile_java(java, [ROOT / "tools/BuildMappings.java"], mapping_tools, [dependencies["asm"]])
@@ -130,11 +151,16 @@ def main():
         remap("mcp", dependencies[name], target, [dependencies["minecraft"], dependencies["forge"]])
         mod_mcp.append(target)
     compile_dependencies = [minecraft_mcp, forge_mcp] + mod_mcp + [p for n, p in dependencies.items() if n not in ("minecraft", "forge", "srg", "stable", *MOD_DEPENDENCIES)]
-    if args.ghostly_mods:
-        ghostly_mcp = BUILD / "ghostly-mcp"
-        ghostly_mcp.mkdir(exist_ok=True)
-        for source in sorted(args.ghostly_mods.glob("*.jar")):
-            remap("mcp", source, ghostly_mcp / source.name, [dependencies["minecraft"]])
+    ghostly_mcp = BUILD / "ghostly-mcp"
+    ghostly_mcp.mkdir(exist_ok=True)
+    for key in GHOSTLY:
+        if key in fixtures:
+            source = fixtures[key]
+            target = ghostly_mcp / FIXTURES[key]
+            original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+            remap("mcp", source, target, [dependencies["minecraft"]])
+            mapped_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+            target.with_suffix(".jar.sha256").write_text(original_hash + " " + mapped_hash, encoding="ascii")
     classes = BUILD / "classes"
     tests = BUILD / "test-classes"
     for directory in (classes, tests):
@@ -167,22 +193,21 @@ def main():
     archive(tests, test_mcp)
     remap("srg", test_mcp, test_srg, [minecraft_mcp, forge_mcp] + mod_mcp)
     test_dependencies = [classes, tests] + [path for name, path in dependencies.items() if name not in ("forge", "minecraft", "srg", "stable", *MOD_DEPENDENCIES)]
-    if args.tombstone_jar.is_file():
-        test_dependencies.append(args.tombstone_jar)
+    test_dependencies.append(ROOT / "src/test/resources")
+    if "tombstoneJar" in fixtures:
+        test_dependencies.append(fixtures["tombstoneJar"])
     command = [java, "--add-opens", "java.base/java.lang=ALL-UNNAMED",
                "-Dorg.apache.logging.log4j.simplelog.StatusLogger.level=OFF",
                "-Dorg.apache.logging.log4j.simplelog.level=OFF"]
-    for name, path in (("originalMods", args.original_mods), ("patchedMods", args.patched_mods),
-                       ("ghostlyMods", args.ghostly_mods), ("waystonesJar", args.waystones_jar), ("minecraftMcp", minecraft_mcp), ("minecraftSrg", minecraft_srg),
-                       ("releaseJar", main_srg), ("releaseTestJar", test_srg), ("ghostlyMcp", ghostly_mcp if args.ghostly_mods else None),
-                       ("witcheryWallsJar", dependencies["witchery-villages"]), ("forgeJar", forge_mcp),
-                       ("cookingJar", dependencies["cooking-for-blockheads"])):
+    if args.witcheryWallsJar is None and args.original_mods is None:
+        fixtures.setdefault("witcheryWallsJar", dependencies["witchery-villages"])
+    if args.cookingJar is None:
+        fixtures.setdefault("cookingJar", dependencies["cooking-for-blockheads"])
+    fixtures.update(patchedMods=args.patched_mods, ghostlyMcp=ghostly_mcp,
+                    minecraftMcp=minecraft_mcp, minecraftSrg=minecraft_srg, forgeJar=forge_mcp,
+                    releaseJar=main_srg, releaseTestJar=test_srg)
+    for name, path in fixtures.items():
         if path:
-            command.append("-Decpatches." + name + "=" + str(path.resolve()))
-    for name, path in (("tombstoneJar", args.tombstone_jar), ("astralJar", args.astral_jar), ("nutritionJar", args.nutrition_jar), ("spiceOfLifeJar", args.spiceoflife_jar),
-                       ("scalingFeastJar", args.scalingfeast_jar), ("vfpJar", args.vfp_jar),
-                       ("appleCoreJar", args.applecore_jar), ("solCarrotJar", args.solcarrot_jar)):
-        if path.is_file():
             command.append("-Decpatches." + name + "=" + str(path.resolve()))
     modern = []
     for artifact, checksum in MODERN_ASM.items():

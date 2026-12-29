@@ -1,11 +1,9 @@
 package com.gberguy.ecpatches.core;
 
 import com.gberguy.ecpatches.core.patches.GhostlyPatches;
-import java.io.*;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
@@ -13,30 +11,44 @@ import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 import org.objectweb.asm.util.CheckClassAdapter;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class GhostlyFixtureTest {
     @TempDir Path directory;
-    static byte[] fixture(MethodPatch patch, boolean mcp) throws Exception {
-        Path jar;
-        if (patch.className.startsWith("net.minecraft.")) {
-            String path = System.getProperty(mcp ? "ecpatches.minecraftMcp" : "ecpatches.minecraftSrg");
-            assumeTrue(path != null, "Minecraft fixture not supplied");
-            jar = Paths.get(path);
-        } else {
-            String directory = System.getProperty(mcp ? "ecpatches.ghostlyMcp" : "ecpatches.ghostlyMods");
-            assumeTrue(directory != null, "Ghostly mod fixtures not supplied");
-            jar = Paths.get(directory, patch.className.startsWith("electroblob.") ? "ElectroblobsWizardry-4.3.19.jar"
-                    : patch.className.startsWith("com.lycanitesmobs.") ? "lycanitesmobs-1.12.2-2.0.8.10.jar" : "ToroQuest-Revamped-3-25-2022-fix.jar");
-        }
-        try (JarFile zip = new JarFile(jar.toFile());
-             InputStream input = zip.getInputStream(zip.getJarEntry(patch.className.replace('.', '/') + ".class"))) {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return output.toByteArray();
-        }
+
+    @Test
+    void sourceAndMappingFollowIndividualOverridesBeforeDirectories() throws Exception {
+        Properties properties = new Properties();
+        Path original = Files.createDirectory(directory.resolve("original"));
+        Path ghostly = Files.createDirectory(directory.resolve("ghostly"));
+        Path mcp = Files.createDirectory(directory.resolve("mcp"));
+        properties.setProperty("ecpatches.originalMods", original.toString());
+        properties.setProperty("ecpatches.ghostlyMods", ghostly.toString());
+        properties.setProperty("ecpatches.ghostlyMcp", mcp.toString());
+        String name = "lycanitesmobs-1.12.2-2.0.8.10.jar";
+        Path first = Files.createFile(original.resolve(name));
+        Path second = Files.createFile(ghostly.resolve(name));
+        Path selected = Files.write(directory.resolve("selected.jar"), new byte[]{1});
+        Path mapped = Files.write(mcp.resolve(name), new byte[]{2});
+        Path stamp = mcp.resolve(name + ".sha256");
+        properties.setProperty("ecpatches.lycanitesJar", selected.toString());
+        assertEquals(selected, ModFixtures.resolve(properties, "lycanitesJar", false));
+        Class<org.opentest4j.TestAbortedException> missing = org.opentest4j.TestAbortedException.class;
+        assertThrows(missing, () -> ModFixtures.resolve(properties, "lycanitesJar", true));
+        Files.write(stamp, (ModFixtures.sha256(selected) + " " + ModFixtures.sha256(mapped)).getBytes(StandardCharsets.US_ASCII));
+        assertEquals(mapped, ModFixtures.resolve(properties, "lycanitesJar", true));
+        Files.write(mapped, new byte[]{3});
+        assertThrows(missing, () -> ModFixtures.resolve(properties, "lycanitesJar", true));
+        Files.write(mapped, new byte[]{2});
+        Files.delete(selected);
+        assertThrows(missing, () -> ModFixtures.resolve(properties, "lycanitesJar", false));
+        assertThrows(missing, () -> ModFixtures.resolve(properties, "lycanitesJar", true));
+        properties.remove("ecpatches.lycanitesJar");
+        assertEquals(second, ModFixtures.resolve(properties, "lycanitesJar", false));
+        assertThrows(missing, () -> ModFixtures.resolve(properties, "lycanitesJar", true));
+        Files.delete(second);
+        assertThrows(missing, () -> ModFixtures.resolve(properties, "lycanitesJar", false));
+        properties.remove("ecpatches.ghostlyMods");
+        assertEquals(first, ModFixtures.resolve(properties, "lycanitesJar", false));
     }
 
     static ClassNode node(byte[] bytes) {
@@ -55,7 +67,7 @@ public class GhostlyFixtureTest {
 
     static ClassNode recompiledTarget(boolean mcp) throws Exception {
         MethodPatch patch = GhostlyPatches.create()[0];
-        ClassNode owner = node(fixture(patch, mcp));
+        ClassNode owner = node(ModFixtures.read(patch, mcp));
         MethodNode method = method(owner, patch);
         AbstractInsnNode start = null;
         for (AbstractInsnNode instruction : method.instructions.toArray()) {
@@ -113,7 +125,7 @@ public class GhostlyFixtureTest {
     Stream<DynamicTest> guardsBothNameEnvironmentsAndPreservesOriginalLogic() {
         return Arrays.stream(GhostlyPatches.create()).flatMap(patch -> Stream.of(false, true).map(mcp ->
                 DynamicTest.dynamicTest(patch.className + "#" + patch.methodName + (mcp ? " MCP" : " SRG"), () -> {
-                    ClassNode original = node(fixture(patch, mcp));
+                    ClassNode original = node(ModFixtures.read(patch, mcp));
                     String before = MethodFingerprint.of(method(original, patch));
                     assertEquals(MethodPatch.Result.APPLIED, patch.apply(original));
                     ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
@@ -139,7 +151,7 @@ public class GhostlyFixtureTest {
     void sharedWizardryClassCanReceiveBothGuards() throws Exception {
         MethodPatch[] patches = GhostlyPatches.create();
         MethodPatch first = patches[2], second = patches[3];
-        ClassNode original = node(fixture(first, false));
+        ClassNode original = node(ModFixtures.read(first, false));
         assertEquals(MethodPatch.Result.APPLIED, first.apply(original));
         assertEquals(MethodPatch.Result.APPLIED, second.apply(original));
         assertEquals(MethodPatch.Result.ALREADY_PRESENT, first.apply(original));
@@ -149,7 +161,7 @@ public class GhostlyFixtureTest {
     @Test
     void ancientSwitchActivatesSharedGuardsWhenWizardrySwitchIsOff() throws Exception {
         MethodPatch patch = GhostlyPatches.create()[2];
-        byte[] original = fixture(patch, false);
+        byte[] original = ModFixtures.read(patch, false);
         for (PatchId enabled : new PatchId[]{PatchId.ANCIENT_GHOST, PatchId.WIZARDRY_GHOST, PatchId.TORO_GHOST}) {
             StringBuilder config = new StringBuilder();
             for (PatchId id : PatchId.values()) config.append(id.key).append('=').append(id == enabled).append('\n');

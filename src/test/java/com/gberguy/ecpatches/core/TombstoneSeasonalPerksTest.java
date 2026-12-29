@@ -7,9 +7,12 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +23,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.SimpleRemapper;
 import org.objectweb.asm.tree.*;
 import org.objectweb.asm.util.CheckClassAdapter;
 import static org.junit.jupiter.api.Assertions.*;
@@ -50,12 +56,41 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
     }
     @TempDir Path directory;
     private Path jarPath;
+    private boolean legacy;
 
     @BeforeEach
-    void fixture() {
+    void fixture() throws Exception {
         String path = System.getProperty("ecpatches.tombstoneJar");
-        assumeTrue(path != null, "Tombstone 4.7.6 fixture not supplied");
+        assumeTrue(path != null, "Tombstone fixture not supplied");
         jarPath = java.nio.file.Paths.get(path);
+        try (JarFile jar = new JarFile(jarPath.toFile())) {
+            legacy = jar.getJarEntry(MASK + ".class") != null;
+        }
+    }
+
+    static boolean inheritsBonus(MethodPatch patch, ClassNode source) {
+        return (patch.className.equals("ovh.corail.tombstone.perk.PerkConcentration")
+                || patch.className.equals("ovh.corail.tombstone.perk.PerkMementoMori"))
+                && source.methods.stream().noneMatch(value -> ((MethodNode) value).name.equals("getLevelBonus"));
+    }
+
+    @Test
+    void coversEveryPerkBonusOverride() throws Exception {
+        java.util.Set<String> expected = new java.util.HashSet<>(BONUSES.keySet());
+        if (!legacy) expected.removeAll(Arrays.asList("Concentration", "MementoMori"));
+        java.util.Set<String> actual = new java.util.HashSet<>();
+        String prefix = ROOT + "perk/Perk";
+        try (JarFile jar = new JarFile(jarPath.toFile())) {
+            for (java.util.jar.JarEntry entry : Collections.list(jar.entries())) {
+                if (!entry.getName().startsWith(prefix) || !entry.getName().endsWith(".class")) continue;
+                String name = entry.getName().substring(0, entry.getName().length() - 6);
+                ClassNode perk = node(original(name));
+                if (perk.methods.stream().anyMatch(value -> ((MethodNode) value).name.equals("getLevelBonus"))) {
+                    actual.add(name.substring(prefix.length()));
+                }
+            }
+        }
+        assertEquals(expected, actual);
     }
 
     private byte[] original(String name) throws Exception {
@@ -130,7 +165,11 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
             if (dev) development(source);
             byte[] input = bytes(source);
             byte[] output = transformer.transform(patch.className, patch.className, input);
-            if (!enabled) assertSame(input, output);
+            if (inheritsBonus(patch, source)) {
+                assertFalse(legacy);
+                assertSame(input, output);
+                assertEquals(MethodPatch.Result.ALREADY_PRESENT, patch.apply(source));
+            } else if (!enabled) assertSame(input, output);
             else {
                 assertNotSame(input, output);
                 new ClassReader(output).accept(new CheckClassAdapter(new ClassWriter(0), true), 0);
@@ -142,7 +181,8 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
                 }
             }
         }
-        for (String untouched : new String[]{CAP, TIME, ROOT + "event/EventHandler", HAT, MASK, ROOT + "item/ItemLostTablet"}) {
+        for (String untouched : new String[]{CAP, PERK, TIME, EVENT, ROOT + "event/EventHandler", ROOT + "event/ClientEventHandler",
+                HAT, legacy ? MASK : ROOT + "item/ItemChristmasGift", ROOT + "item/ItemLostTablet"}) {
             byte[] input = original(untouched);
             if (untouched.endsWith("ItemLostTablet")) {
                 ClassNode output = node(transformer.transform(untouched.replace('/', '.'), untouched.replace('/', '.'), input));
@@ -156,7 +196,16 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
         PatchTransformer transformer = new PatchTransformer(settings(true));
         for (MethodPatch patch : TombstoneSeasonalPerksPatch.create()) {
             ClassNode changed = node(original(patch.className.replace('.', '/')));
+            if (inheritsBonus(patch, changed)) {
+                method(changed, "getLevelMax").instructions.insert(new InsnNode(NOP));
+                assertEquals(MethodPatch.Result.UNSUPPORTED, patch.apply(changed));
+                changed = node(original(patch.className.replace('.', '/')));
+                changed.methods.add(new MethodNode(ACC_PUBLIC, patch.methodName, "()I", null, null));
+                assertEquals(MethodPatch.Result.UNSUPPORTED, patch.apply(changed));
+                continue;
+            }
             method(changed, patch.methodName).instructions.insert(new InsnNode(NOP));
+            assertEquals(MethodPatch.Result.UNSUPPORTED, patch.apply(changed));
             byte[] input = bytes(changed);
             assertSame(input, transformer.transform(patch.className, patch.className, input));
             changed.methods.remove(method(changed, patch.methodName));
@@ -175,27 +224,31 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
         }
     }
 
-    @ParameterizedTest
-    @CsvSource({"false,false,false", "true,false,false", "false,true,false", "true,true,false",
-            "false,false,true", "true,false,true", "false,true,true", "true,true,true"})
-    void executesAllSeasonsAndEquipmentWithoutChangingEarnedLevelsOrSavedState(boolean enabled, boolean dev, boolean policy) throws Exception {
-        PatchSettings local = settings(policy ? !enabled : enabled), server = settings(enabled);
-        PatchTransformer transformer = new PatchTransformer(local, policy);
-        Map<String, byte[]> definitions = runtimeDefinitions(transformer, dev);
-        if (policy) {
-            String bridgeName = org.objectweb.asm.Type.getInternalName(PolicyBridge.class);
+    private void addTimeHelper(Map<String, byte[]> definitions) throws Exception {
+        ClassNode time = node(original(TIME));
+        time.methods.removeIf(value -> !Arrays.asList("<clinit>", "getSpecialEvent", "setSpecialEvent", "isDateAroundHalloween", "isDateAroundChristmas",
+                "isDateAroundEaster", "isAprilFoolsDay").contains(((MethodNode) value).name));
+        definitions.put(TIME, bytes(time));
+        definitions.put(EVENT, original(EVENT));
+    }
+
+    private ClassLoader runtimeLoader(Map<String, byte[]> definitions, PatchSettings local, PatchSettings server) throws Exception {
+        if (server != null) {
+            String bridgeName = Type.getInternalName(PolicyBridge.class);
             ClassWriter bridge = new ClassWriter(0);
             try (InputStream input = getClass().getResourceAsStream("/" + bridgeName + ".class")) {
-                new ClassReader(input).accept(new org.objectweb.asm.commons.ClassRemapper(bridge,
-                        new org.objectweb.asm.commons.SimpleRemapper(bridgeName, "com/gberguy/ecpatches/runtime/PatchPolicyHooks")), 0);
+                new ClassReader(input).accept(new ClassRemapper(bridge,
+                        new SimpleRemapper(bridgeName, "com/gberguy/ecpatches/runtime/PatchPolicyHooks")), 0);
             }
             definitions.put("com/gberguy/ecpatches/runtime/PatchPolicyHooks", bridge.toByteArray());
         }
         ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
             @Override
             protected synchronized Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (name.startsWith("net.minecraft.client.") || name.startsWith("ovh.corail.tombstone.gui.")) throw new ClassNotFoundException(name);
                 byte[] definition = definitions.get(name.replace('.', '/'));
+                if (definition == null && (name.startsWith("net.minecraft.client.") || name.startsWith("ovh.corail.tombstone.gui."))) {
+                    throw new ClassNotFoundException(name);
+                }
                 if (definition == null) return super.loadClass(name, resolve);
                 Class<?> type = findLoadedClass(name);
                 if (type == null) type = defineClass(name, definition, 0, definition.length);
@@ -203,7 +256,7 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
                 return type;
             }
         };
-        if (policy) {
+        if (server != null) {
             Class<?> bridge = loader.loadClass("com.gberguy.ecpatches.runtime.PatchPolicyHooks");
             bridge.getField("local").set(null, local);
             PatchPolicySession session = (PatchPolicySession) bridge.getField("CLIENT").get(null);
@@ -211,6 +264,114 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
             session.observe(connection, true);
             assertTrue(session.accept(connection, server));
         }
+        return loader;
+    }
+
+    public interface Alignment {
+        int getAlignmentLevel();
+    }
+
+    public enum IconItem {
+        GHOST, EXORCISM, PRAY_OF_PROTECTION, SKULL, REVIVE, christmas_gift;
+
+        public IconStack getItemStack() { return new IconStack(this); }
+    }
+
+    public static class IconStack {
+        final IconItem item;
+        public IconStack(IconItem item) { this.item = item; }
+    }
+
+    public static class BonusIcon {
+        final IconItem item;
+        final List<String> tooltip;
+
+        public BonusIcon(IconStack stack, List<String> tooltip) {
+            this.item = stack.item;
+            this.tooltip = tooltip;
+        }
+    }
+
+    public static class IconScreen {
+        public final List<BonusIcon> bonusIcons = new ArrayList<>();
+        public final IconStack stackSkull = IconItem.SKULL.getItemStack();
+        public final IconStack stackRevive = IconItem.REVIVE.getItemStack();
+        public static final IconScreen GOLD = null;
+        public static final IconScreen BOLD = null;
+        public static String format(String key, Object... args) { return key; }
+        public static String getRomanNumber(int level) { return Integer.toString(level); }
+    }
+
+    @Test
+    void knowledgeIconsFollowServerPolicyAndPreserveAlignmentBonuses() throws Exception {
+        String screen = ROOT + "gui/ScreenKnowledge";
+        String name = screen.replace('/', '.');
+        PatchSettings local = settings(true);
+        byte[] output = new PatchTransformer(local, true).transform(name, name, original(screen));
+        ClassNode harness = empty(screen, Type.getInternalName(IconScreen.class));
+        ClassNode transformed = new ClassNode();
+        new ClassReader(output).accept(transformed, ClassReader.EXPAND_FRAMES);
+        for (Object value : transformed.methods) {
+            MethodNode method = (MethodNode) value;
+            if (method.name.equals("initBonusIcons") || method.name.startsWith("ect$original$")) harness.methods.add(method);
+        }
+        Map<String, String> names = new HashMap<>();
+        names.put(screen + "$BonusIcon", Type.getInternalName(BonusIcon.class));
+        names.put(ROOT + "api/capability/ITBCapability", Type.getInternalName(Alignment.class));
+        names.put(STACK, Type.getInternalName(IconStack.class));
+        for (String type : new String[]{ITEM, ROOT + "item/ItemAdvancement$IconType", ROOT + "item/ItemChristmasGift", ROOT + "registry/ModItems"}) {
+            names.put(type, Type.getInternalName(IconItem.class));
+        }
+        for (String type : new String[]{"net/minecraft/client/resources/I18n", "net/minecraft/util/text/TextFormatting", ROOT + "helper/Helper"}) {
+            names.put(type, Type.getInternalName(IconScreen.class));
+        }
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        development(harness).accept(new ClassRemapper(writer, new SimpleRemapper(names)));
+        Map<String, byte[]> definitions = new HashMap<>();
+        definitions.put(screen, writer.toByteArray());
+        addTimeHelper(definitions);
+        ClassLoader loader = runtimeLoader(definitions, local, settings(false));
+        Class<?> eventType = loader.loadClass(EVENT.replace('/', '.'));
+        Class<?> time = loader.loadClass(TIME.replace('/', '.'));
+        Method setEvent = time.getMethod("setSpecialEvent", eventType);
+        Class<?> bridge = loader.loadClass("com.gberguy.ecpatches.runtime.PatchPolicyHooks");
+        PatchPolicySession session = (PatchPolicySession) bridge.getField("CLIENT").get(null);
+        IconScreen gui = (IconScreen) loader.loadClass(name).getConstructor().newInstance();
+        Method init = gui.getClass().getDeclaredMethod("initBonusIcons", Alignment.class);
+        init.setAccessible(true);
+        for (boolean enabled : new boolean[]{false, true, false}) {
+            Object connection = new Object();
+            session.observe(connection, true);
+            assertTrue(session.accept(connection, settings(enabled)));
+            for (Object event : eventType.getEnumConstants()) {
+                setEvent.invoke(null, event);
+                for (int level : new int[]{-1, 0, 1}) {
+                    gui.bonusIcons.clear();
+                    init.invoke(gui, (Alignment) () -> level);
+                    List<IconItem> expected = new ArrayList<>();
+                    if (!enabled && !Arrays.asList("NONE", "EASTER").contains(event.toString())) {
+                        expected.add(event.toString().equals("CHRISTMAS") ? IconItem.christmas_gift : IconItem.GHOST);
+                        assertTrue(gui.bonusIcons.get(0).tooltip.contains("tombstone.message.holiday_event_bonus"));
+                    }
+                    if (level != 0) expected.add(level < 0 ? IconItem.SKULL : IconItem.REVIVE);
+                    expected.add(IconItem.EXORCISM);
+                    if (level > 0) expected.add(IconItem.PRAY_OF_PROTECTION);
+                    assertArrayEquals(expected.toArray(), gui.bonusIcons.stream().map(icon -> icon.item).toArray());
+                    assertSame(event, time.getMethod("getSpecialEvent").invoke(null));
+                }
+            }
+            session.end(connection);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,false", "true,false,false", "false,true,false", "true,true,false",
+            "false,false,true", "true,false,true", "false,true,true", "true,true,true"})
+    void executesAllSeasonsAndEquipmentWithoutChangingEarnedLevelsOrSavedState(boolean enabled, boolean dev, boolean policy) throws Exception {
+        PatchSettings local = settings(policy ? !enabled : enabled), server = settings(enabled);
+        PatchTransformer transformer = new PatchTransformer(local, policy);
+        Map<String, byte[]> definitions = runtimeDefinitions(transformer, dev);
+        ClassLoader loader = runtimeLoader(definitions, local, policy ? server : null);
         Class<?> playerType = loader.loadClass(PLAYER.replace('/', '.'));
         Class<?> itemType = loader.loadClass(ITEM.replace('/', '.'));
         Class<?> stackType = loader.loadClass(STACK.replace('/', '.'));
@@ -236,23 +397,28 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
         Method purchased = capType.getMethod("getPerkLevel", playerType, perkType);
         Method setEvent = loader.loadClass(TIME.replace('/', '.')).getMethod("setSpecialEvent", eventType);
         Object[] events = (Object[]) eventType.getMethod("values").invoke(null);
-        assertArrayEquals(new String[]{"NONE", "APRIL_FOOLS", "HALLOWEEN", "CHRISTMAS", "EASTER"},
+        String[] allEvents = {"NONE", "APRIL_FOOLS", "HALLOWEEN", "CHRISTMAS", "EASTER"};
+        assertArrayEquals(legacy ? allEvents : new String[]{"NONE", "HALLOWEEN", "CHRISTMAS"},
                 Arrays.stream(events).map(Object::toString).toArray(String[]::new));
         Class<?> items = loader.loadClass((ROOT + "registry/ModItems").replace('/', '.'));
         Object hat = loader.loadClass(HAT.replace('/', '.')).getConstructor().newInstance();
-        Object mask = loader.loadClass(MASK.replace('/', '.')).getConstructor().newInstance();
         items.getField("christmas_hat").set(null, hat);
-        items.getField("rabbit_mask").set(null, mask);
-        Object[] equipment = {itemType.getConstructor().newInstance(), hat, mask};
+        Object[] equipment = {itemType.getConstructor().newInstance(), hat};
+        if (legacy) {
+            Object mask = loader.loadClass(MASK.replace('/', '.')).getConstructor().newInstance();
+            items.getField("rabbit_mask").set(null, mask);
+            equipment = new Object[]{equipment[0], hat, mask};
+        }
         for (int event = 0; event < events.length; event++) {
             setEvent.invoke(null, events[event]);
+            int bonusIndex = Arrays.asList(allEvents).indexOf(events[event].toString());
             for (int gear = 0; gear < equipment.length; gear++) {
                 playerType.getField("head").set(player, stackType.getConstructor(itemType).newInstance(equipment[gear]));
                 for (Map.Entry<String, int[]> bonus : BONUSES.entrySet()) {
                     Object perk = loader.loadClass((ROOT + "perk/Perk" + bonus.getKey()).replace('/', '.')).getConstructor().newInstance();
                     int equipmentBonus = (bonus.getKey().equals("TreasureSeeker") && gear == 1)
                             || (bonus.getKey().equals("ShadowWalker") && gear == 2) ? 2 : 0;
-                    int seasonal = enabled ? 0 : bonus.getValue()[event];
+                    int seasonal = enabled ? 0 : bonus.getValue()[bonusIndex];
                     int maximum = (Integer) perkType.getMethod("getLevelMax").invoke(perk);
                     assertEquals(equipmentBonus + seasonal, perkType.getMethod("getLevelBonus", playerType).invoke(perk, player));
                     for (int level = 0; level <= maximum; level++) {
@@ -294,15 +460,11 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
         capability.interfaces.clear();
         capability.methods.removeIf(value -> !Arrays.asList("<init>", "getPerkLevel", "getPerkLevelWithBonus").contains(((MethodNode) value).name));
         definitions.put(CAP, bytes(capability));
-        ClassNode time = node(original(TIME));
-        time.methods.removeIf(value -> !Arrays.asList("<clinit>", "getSpecialEvent", "setSpecialEvent", "isDateAroundHalloween", "isDateAroundChristmas",
-                "isDateAroundEaster", "isAprilFoolsDay").contains(((MethodNode) value).name));
-        definitions.put(TIME, bytes(time));
-        definitions.put(EVENT, original(EVENT));
+        addTimeHelper(definitions);
         definitions.put(ROOT + "perk/PerkTreasureSeeker$1", original(ROOT + "perk/PerkTreasureSeeker$1"));
         definitions.put(ITEM, bytes(empty(ITEM, "java/lang/Object")));
         definitions.put(HAT, bytes(empty(HAT, ITEM)));
-        definitions.put(MASK, bytes(empty(MASK, ITEM)));
+        if (legacy) definitions.put(MASK, bytes(empty(MASK, ITEM)));
         ClassNode slot = empty(SLOT, "java/lang/Object");
         slot.fields.add(new FieldNode(ACC_PUBLIC | ACC_STATIC, "HEAD", "L" + SLOT + ";", null, null));
         definitions.put(SLOT, bytes(slot));
@@ -330,7 +492,7 @@ public class TombstoneSeasonalPerksTest implements Opcodes {
         definitions.put(STACK, bytes(stack));
         ClassNode items = empty(ROOT + "registry/ModItems", "java/lang/Object");
         items.fields.add(new FieldNode(ACC_PUBLIC | ACC_STATIC, "christmas_hat", "L" + HAT + ";", null, null));
-        items.fields.add(new FieldNode(ACC_PUBLIC | ACC_STATIC, "rabbit_mask", "L" + MASK + ";", null, null));
+        if (legacy) items.fields.add(new FieldNode(ACC_PUBLIC | ACC_STATIC, "rabbit_mask", "L" + MASK + ";", null, null));
         definitions.put(items.name, bytes(items));
         ClassNode helper = empty(ROOT + "helper/EntityHelper", "java/lang/Object");
         MethodNode valid = new MethodNode(ACC_PUBLIC | ACC_STATIC, "isValidPlayer", "(L" + PLAYER + ";)Z", null, null);

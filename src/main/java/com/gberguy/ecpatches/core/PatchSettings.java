@@ -149,6 +149,12 @@ public final class PatchSettings {
                 "# Uses a configurable cumulative perk XP formula in local worlds and on the server. Clients use server thresholds regardless of local settings. Remove Astral Level Nerf. Changes require a full restart.",
                 "# Limits: 2048 characters, 512 expression nodes, 64 nesting levels. Changes require a full restart. Multiplayer clients ignore their local toggle and formula.",
                 "# villageWaystoneWeight accepts positive integer weights from 1 to 1000000. Higher weights make village Waystones more common. Waystones default is 3.",
+                "# Tested ver: tombstone-1.12.2-4.7.6",
+                "# Tested ver: lycanitesmobs-1.12.2-2.0.8.10, tombstone-1.12.2-4.7.6",
+                "# Tested ver: ElectroblobsWizardry-4.3.19, tombstone-1.12.2-4.7.6",
+                "# Tested ver: AncientSpellcraft-1.12.2-1.8.3, tombstone-1.12.2-4.7.6",
+                "# Tested ver: ToroQuest-Revamped-3-25-2022-fix, tombstone-1.12.2-4.7.6",
+                "# Tested ver: Nutrition-UEL-4.16.0, SpiceOfLife-mc1.12-1.3.12",
                 "# Target: Nutrition UEL / Spice of Life",
                 "# Target: Ancient Spellcraft",
                 "# Target: ToroQuest",
@@ -189,7 +195,9 @@ public final class PatchSettings {
         generated.add(tabletDistanceHelp(1000) + " Changes require a full restart.");
         generated.add(tabletDistanceHelp(10000));
         generated.add(tabletDistanceHelp(10000) + " Changes require a full restart.");
-        generated.add("# " + PatchId.TOMBSTONE_SEASONAL_PERKS.description + " Use the same setting on client and server. Changes require a full restart.");
+        String oldSeasonalDescription = "# Disables automatic Halloween, Christmas, Easter, and April Fools perk-level bonuses and their holiday bonus icon. Preserves earned perk levels, equipment bonuses, and other holiday effects.";
+        generated.add(oldSeasonalDescription);
+        generated.add(oldSeasonalDescription + " Use the same setting on client and server. Changes require a full restart.");
         Set<String> keys = new HashSet<>();
         keys.add("astralPerkLevelFormula");
         keys.add("villageWaystoneWeight");

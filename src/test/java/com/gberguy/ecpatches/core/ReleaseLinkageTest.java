@@ -293,7 +293,7 @@ public class ReleaseLinkageTest {
         eventsType.getMethod("onUpdate", updateEvent).invoke(events, updateEvent.getConstructor(livingBase).newInstance(mob));
         assertNull(living.getMethod("func_70638_az").invoke(mob));
         MethodPatch patch = GhostlyPatches.create()[0];
-        ClassNode target = GhostlyFixtureTest.node(GhostlyFixtureTest.fixture(patch, false));
+        ClassNode target = GhostlyFixtureTest.node(ModFixtures.read(patch, false));
         assertEquals(MethodPatch.Result.APPLIED, patch.apply(target));
         MethodNode guarded = GhostlyFixtureTest.method(target, patch);
         ClassNode harness = new ClassNode();

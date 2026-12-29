@@ -15,6 +15,67 @@ build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
 
 
+class FixtureTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.libs = self.root / "dev-libs"
+        self.mods = self.libs / "mods"
+        self.mods.mkdir(parents=True)
+        project = patch.object(build, "ROOT", self.root)
+        project.start()
+        self.addCleanup(project.stop)
+
+    def test_supported_versions_and_layouts_have_stable_priority(self):
+        for key in ("tombstoneJar", "nutritionJar"):
+            current, previous = build.FIXTURES[key].split(",")
+            (self.mods / previous).touch()
+            self.assertEqual(self.mods / previous, build.fixture_path(key))
+            (self.libs / current).touch()
+            self.assertEqual(self.libs / current, build.fixture_path(key))
+            (self.mods / current).touch()
+            self.assertEqual(self.mods / current, build.fixture_path(key))
+            self.assertEqual(self.mods / previous, build.fixture_path(key, self.mods / previous))
+
+    def test_individual_then_directory_then_discovery(self):
+        key = "lycanitesJar"
+        name = build.FIXTURES[key]
+        automatic = self.mods / name
+        automatic.touch()
+        original = self.root / "original"
+        ghostly = self.root / "ghostly"
+        for directory in (original, ghostly):
+            directory.mkdir()
+            (directory / name).touch()
+        individual = self.root / "selected.jar"
+        individual.touch()
+        self.assertEqual(individual, build.fixture_path(key, individual, original, ghostly))
+        individual.unlink()
+        self.assertEqual(individual, build.fixture_path(key, individual, original, ghostly))
+        self.assertEqual(ghostly / name, build.fixture_path(key, None, original, ghostly))
+        (ghostly / name).unlink()
+        self.assertEqual(ghostly / name, build.fixture_path(key, None, original, ghostly))
+        self.assertEqual(original / name, build.fixture_path(key, None, original))
+        self.assertEqual(automatic, build.fixture_path(key))
+
+    def test_explicit_missing_fixture_does_not_select_another_version(self):
+        (self.mods / "Nutrition-UEL-4.18.0.jar").touch()
+        self.assertIsNone(build.fixture_path("nutritionJar"))
+        (self.mods / "Nutrition-UEL-4.17.0.jar").touch()
+        missing = self.root / "absent.jar"
+        self.assertEqual(missing, build.fixture_path("nutritionJar", missing))
+
+    def test_single_version_mods_support_both_layouts(self):
+        for key, name in build.FIXTURES.items():
+            if "," in name:
+                continue
+            (self.libs / name).touch()
+            self.assertEqual(self.libs / name, build.fixture_path(key))
+            (self.mods / name).touch()
+            self.assertEqual(self.mods / name, build.fixture_path(key))
+
+
 class DownloadTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

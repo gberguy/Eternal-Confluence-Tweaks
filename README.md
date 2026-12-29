@@ -10,7 +10,7 @@ Settings are in `config/eternalconfluencetweaks.cfg`. All tweaks default to `tru
 
 The server controls every shared tweak, including switches and numeric settings. Clients receive those settings before login without changing their local config files. Cooking for Blockheads' wrench sort and Scaling Feast's HUD safeguard remain client-only preferences.
 
-With the default settings, install ECT 0.4.10 on both client and server. An enabled shared fix that also affects client behavior requires clients that support ECT settings synchronization; Astral Sorcery's custom perk formula also requires threshold synchronization. Servers using only server-side fixes can accept clients without ECT. Older ECT installations without settings synchronization are rejected to prevent conflicting behavior. On servers without ECT, shared tweaks follow the target mods' original behavior; client-only preferences remain available.
+With the default settings, install ECT 0.4.12 on both client and server. An enabled shared fix that also affects client behavior requires clients that support ECT settings synchronization; Astral Sorcery's custom perk formula also requires threshold synchronization. Servers using only server-side fixes can accept clients without ECT. Older ECT installations without settings synchronization are rejected to prevent conflicting behavior. On servers without ECT, shared tweaks follow the target mods' original behavior; client-only preferences remain available.
 
 ## Tweaks
 
@@ -21,7 +21,7 @@ Spreads newly awakened Village and Treasure Lost Tablet destinations over a larg
 Changes the Gaussian offset multiplier used to choose a structure-search origin. This is not a minimum or maximum travel distance, and world-border clamping can concentrate large offsets near the border. A tablet-specific copy of Tombstone's structure helper preserves its normal structure checks without changing commands or other structure searches. Existing awakened destinations remain unchanged.
 
 - **Requires:** Corail Tombstone
-- **Tested ver:** tombstone-1.12.2-4.7.6
+- **Tested ver:** tombstone-1.12.2-4.7.6, tombstone-1.12.2-4.8.1
 - **Config:** `tombstoneLostTabletStructureDistance`
 - **Distance:** `lostTabletStructureDistance` - whole numbers from `1000` to `10000000`; default `250000`
 
@@ -34,7 +34,7 @@ Spreads newly awakened Exploration Lost Tablet destinations over a larger area a
 Changes the exploration Gaussian offset multiplier from Tombstone's original `10000` to a configurable value, defaulting to `250000`, while preserving its original `+500` offsets and world-border handling. The value is not a minimum or maximum travel distance. Ocean exclusion checks only `minecraft:ocean` and `minecraft:deep_ocean`; other biomes, including modded oceans, remain eligible. If all 64 attempts land in excluded biomes, awakening is deferred for ten minutes without breaking the tablet. Existing awakened destinations remain unchanged.
 
 - **Requires:** Corail Tombstone
-- **Tested ver:** tombstone-1.12.2-4.7.6
+- **Tested ver:** tombstone-1.12.2-4.7.6, tombstone-1.12.2-4.8.1
 - **Config:** `tombstoneLostTabletExplorationDistance`, `tombstoneLostTabletExcludeOceans`
 - **Distance:** `lostTabletExplorationDistance` - whole numbers from `10000` to `10000000`; default `250000`
 
@@ -42,12 +42,14 @@ Changes the exploration Gaussian offset multiplier from Tombstone's original `10
 
 ### Corail Tombstone - seasonal perk bonuses
 
-Disables temporary perk-level additions from Halloween, Christmas, Easter, and April Fools. Preserves earned perk levels and equipment bonuses, including the Christmas Hat and Rabbit Mask, along with other holiday effects.
+Disables automatic seasonal perk levels and hides the holiday bonus icon on the Knowledge of Death screen. Both follow the server's setting. Earned levels, saved knowledge, equipment bonuses, and other holiday effects are preserved.
 
-Suppresses holiday checks only in the bonus calculations for Alchemist, Concentration, Jailer, Memento Mori, Scribe, Shadow Walker, Treasure Seeker, and Witch Doctor, and hides the knowledge screen's holiday bonus indicator. Player knowledge and saved perk levels are not edited. Both the calculations and the indicator follow the server's setting.
+In Tombstone 4.8.1, Halloween grants +5 to Alchemist, Jailer, Scribe, and Witch Doctor and +3 to Treasure Seeker. Christmas grants +5 to Jailer and Treasure Seeker and +3 to Shadow Walker. The Christmas Hat still grants +2 to Treasure Seeker with this tweak enabled.
+
+Tombstone 4.7.6 also includes Easter and April Fools bonuses for Alchemist, Concentration, Memento Mori, Treasure Seeker, and Witch Doctor. The Rabbit Mask still grants +2 to Shadow Walker in that version.
 
 - **Requires:** Corail Tombstone; ECT on both client and server when this tweak is enabled
-- **Tested ver:** tombstone-1.12.2-4.7.6
+- **Tested ver:** tombstone-1.12.2-4.7.6, tombstone-1.12.2-4.8.1
 - **Config:** `tombstoneDisableSeasonalPerkBonuses`
 
 ---
@@ -113,8 +115,10 @@ Fixes missing Nutrition awards when the last food in a lunchbox or lunchbag stac
 
 Spice of Life forwards the consumed food stack to Forge's finish-use event after consumption has reduced its count. ECT changes Nutrition's `EventEatFood.finishUsingItem` to receive a count-one snapshot when that stack has reached zero. The original stack count is restored, and Nutrition's existing food-validity and application-phase rules remain in effect.
 
+The patch applied to Nutrition UEL 4.17.0 in Eternal Confluence. Automated tests cover the released handler and food-validity logic for both listed versions. In-game testing of the final serving on 4.17.0 is still pending.
+
 - **Requires:** Nutrition UEL + Spice of Life
-- **Tested ver:** Nutrition-UEL-4.16.0, SpiceOfLife-mc1.12-1.3.12
+- **Tested ver:** Nutrition-UEL-4.16.0, Nutrition-UEL-4.17.0, SpiceOfLife-mc1.12-1.3.12
 - **Config:** `nutritionSpiceOfLifeLastItem`
 
 ---
@@ -237,7 +241,7 @@ Makes Lycanites mobs ignore players affected by Ghostly Shape.
 Adds a `tombstone:ghostly_shape` potion check to Lycanites' `TargetingGoal.isEntityTargetable`. Shared vanilla targeting hooks also consult ECT's runtime guard, which identifies Lycanites mobs by their `lycanitesmobs` registry namespace and checks this integration's setting.
 
 - **Requires:** Lycanites Mobs + Corail Tombstone
-- **Tested ver:** lycanitesmobs-1.12.2-2.0.8.10, tombstone-1.12.2-4.7.6
+- **Tested ver:** lycanitesmobs-1.12.2-2.0.8.10, tombstone-1.12.2-4.7.6, tombstone-1.12.2-4.8.1
 - **Config:** `lycanitesGhostlyShape`
 
 ---
@@ -249,7 +253,7 @@ Makes Wizardry mobs ignore players affected by Ghostly Shape.
 Adds ECT's Ghostly Shape guard to the targeting predicates in `EntityEvilWizard` and `ISummonedCreature`, alongside the shared vanilla targeting hook. The runtime guard selects mobs in the `ebwizardry` registry namespace and checks the player's active potion and this integration's setting.
 
 - **Requires:** Electroblob's Wizardry + Corail Tombstone
-- **Tested ver:** ElectroblobsWizardry-4.3.19, tombstone-1.12.2-4.7.6
+- **Tested ver:** ElectroblobsWizardry-4.3.19, tombstone-1.12.2-4.7.6, tombstone-1.12.2-4.8.1
 - **Config:** `ebWizardryGhostlyShape`
 
 ---
@@ -260,8 +264,10 @@ Makes Ancient Spellcraft mobs ignore players affected by Ghostly Shape.
 
 Uses the shared vanilla and Wizardry targeting hooks with ECT's Ghostly Shape runtime guard. The guard identifies Ancient Spellcraft mobs by their `ancientspellcraft` registry namespace and applies this integration's setting independently of the Wizardry integration.
 
+For Tombstone 4.8.1, validation covered the shared targeting hooks and registry namespace tests. The Ancient Spellcraft distribution JAR was unavailable for direct testing.
+
 - **Requires:** Ancient Spellcraft + Corail Tombstone
-- **Tested ver:** AncientSpellcraft-1.12.2-1.8.3, tombstone-1.12.2-4.7.6
+- **Tested ver:** AncientSpellcraft-1.12.2-1.8.3, tombstone-1.12.2-4.7.6, tombstone-1.12.2-4.8.1
 - **Config:** `ancientSpellcraftGhostlyShape`
 
 ---
@@ -273,7 +279,7 @@ Makes ToroQuest mobs ignore players affected by Ghostly Shape.
 Adds ECT's Ghostly Shape guard to ToroQuest's bandit, civilization-based, and Monolith Eye targeting predicates, alongside the shared vanilla targeting hook. The runtime guard selects mobs in the `toroquest` registry namespace and checks the player's active potion and this integration's setting.
 
 - **Requires:** ToroQuest + Corail Tombstone
-- **Tested ver:** ToroQuest-Revamped-3-25-2022-fix, tombstone-1.12.2-4.7.6
+- **Tested ver:** ToroQuest-Revamped-3-25-2022-fix, tombstone-1.12.2-4.7.6, tombstone-1.12.2-4.8.1
 - **Config:** `toroQuestGhostlyShape`
 
 ## Configuration notes

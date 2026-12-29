@@ -44,7 +44,7 @@ public abstract class MethodPatch implements Opcodes {
             }
         }
         if (method == null) {
-            return Result.UNSUPPORTED;
+            return matchesWithoutTarget(owner) ? Result.ALREADY_PRESENT : Result.UNSUPPORTED;
         }
         String fingerprint = MethodFingerprint.of(method);
         if (Arrays.asList(fixedFingerprints).contains(fingerprint)) {
@@ -61,6 +61,10 @@ public abstract class MethodPatch implements Opcodes {
     }
 
     protected abstract void edit(MethodNode method, boolean deobfuscated);
+
+    protected boolean matchesWithoutTarget(ClassNode owner) {
+        return false;
+    }
 
     protected boolean compatible(ClassNode owner, boolean fixed) {
         return true;

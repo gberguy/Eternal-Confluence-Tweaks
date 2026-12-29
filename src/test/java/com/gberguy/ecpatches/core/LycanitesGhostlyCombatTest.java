@@ -71,7 +71,7 @@ public class LycanitesGhostlyCombatTest implements Opcodes {
 
     private Class<?> fixture() throws Exception {
         MethodPatch patch = GhostlyPatches.create()[7];
-        byte[] input = GhostlyFixtureTest.fixture(patch, false);
+        byte[] input = ModFixtures.read(patch, false);
         byte[] transformed = new PatchTransformer(settings(null), true).transform(patch.className, patch.className, input);
         ClassNode target = GhostlyFixtureTest.node(transformed);
         assertNotSame(input, transformed);
@@ -125,8 +125,7 @@ public class LycanitesGhostlyCombatTest implements Opcodes {
         raiko.name = "com/lycanitesmobs/core/entity/creature/EntityRaiko";
         raiko.superName = "com/lycanitesmobs/core/entity/RideableCreatureEntity";
         constructor(raiko);
-        String mods = System.getProperty("ecpatches.ghostlyMods");
-        try (JarFile jar = new JarFile(Paths.get(mods, "lycanitesmobs-1.12.2-2.0.8.10.jar").toFile())) {
+        try (JarFile jar = new JarFile(ModFixtures.path(patch, false).toFile())) {
             ClassNode released = new ClassNode();
             new ClassReader(jar.getInputStream(jar.getJarEntry(raiko.name + ".class"))).accept(released, 0);
             for (Object entry : released.methods) {

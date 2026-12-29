@@ -87,6 +87,29 @@ public class PatchSettingsTest {
     }
 
     @Test
+    void refreshesSeasonalAndNutritionMetadataOnce() throws Exception {
+        Path file = directory.resolve("patches.cfg");
+        String old = "# Tested ver: tombstone-1.12.2-4.7.6\n"
+                + "# Disables automatic Halloween, Christmas, Easter, and April Fools perk-level bonuses and their holiday bonus icon. Preserves earned perk levels, equipment bonuses, and other holiday effects.\n"
+                + "tombstoneDisableSeasonalPerkBonuses=false\n"
+                + "# Tested ver: Nutrition-UEL-4.16.0, SpiceOfLife-mc1.12-1.3.12\n"
+                + "nutritionSpiceOfLifeLastItem=false\n# My Tombstone settings\n";
+        Files.write(file, old.getBytes(StandardCharsets.UTF_8));
+        PatchSettings settings = PatchSettings.read(file.toFile());
+        String rendered = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        for (PatchId id : new PatchId[]{PatchId.TOMBSTONE_SEASONAL_PERKS, PatchId.NUTRITION_LUNCHBOX}) {
+            assertFalse(settings.enabled(id));
+            assertTrue(rendered.contains("# Tested ver: " + id.testedVersions + "\n"));
+        }
+        assertFalse(rendered.contains("# Tested ver: tombstone-1.12.2-4.7.6\n"));
+        assertFalse(rendered.contains("Halloween, Christmas, Easter, and April Fools"));
+        assertFalse(rendered.contains("Nutrition-UEL-4.16.0, SpiceOfLife"));
+        assertTrue(rendered.contains("# My Tombstone settings"));
+        PatchSettings.read(file.toFile());
+        assertEquals(rendered, new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+    }
+
+    @Test
     void unreadableConfigDisablesAll() {
         PatchSettings settings = PatchSettings.read(directory.toFile());
         for (PatchId id : PatchId.values()) {

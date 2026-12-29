@@ -5,10 +5,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -18,7 +16,6 @@ import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 import org.objectweb.asm.util.CheckClassAdapter;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class PolicyMethodDispatchTest implements Opcodes {
     @TempDir Path directory;
@@ -29,14 +26,6 @@ public class PolicyMethodDispatchTest implements Opcodes {
         Path file = directory.resolve("ect.cfg");
         Files.write(file, config.toString().getBytes(StandardCharsets.UTF_8));
         return PatchSettings.read(file.toFile());
-    }
-
-    private static byte[] read(InputStream input) throws Exception {
-        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        int count;
-        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-        return output.toByteArray();
     }
 
     private static ClassNode node(byte[] bytes) {
@@ -53,28 +42,14 @@ public class PolicyMethodDispatchTest implements Opcodes {
 
     @TestFactory
     Stream<DynamicTest> everySupportedSharedPatchInstallsPolicyDispatchEvenWithLocalSwitchOff() throws Exception {
-        String tombstone = System.getProperty("ecpatches.tombstoneJar");
-        assumeTrue(tombstone != null, "Distribution fixtures not supplied");
-        Map<String, Path> sources = new HashMap<>();
-        try (Stream<Path> paths = Files.list(Paths.get(tombstone).getParent())) {
-            for (Path path : (Iterable<Path>) paths.filter(p -> p.toString().endsWith(".jar"))::iterator) {
-                try (JarFile jar = new JarFile(path.toFile())) {
-                    for (MethodPatch patch : PatchTransformer.patches().values()) {
-                        if (jar.getJarEntry(patch.className.replace('.', '/') + ".class") != null) sources.put(patch.className, path);
-                    }
-                }
-            }
-        }
-        String minecraft = System.getProperty("ecpatches.minecraftSrg");
-        if (minecraft != null) sources.put("net.minecraft.entity.ai.EntityAITarget", Paths.get(minecraft));
         PatchTransformer transformer = new PatchTransformer(settings(false, 777), true);
         return PatchTransformer.patches().values().stream().filter(p -> !p.id.clientOnly() && p.id != PatchId.ASTRAL_PERK_FORMULA)
                 .map(patch -> DynamicTest.dynamicTest(patch.className + "." + patch.methodName, () -> {
-                    Path path = sources.get(patch.className);
-                    assumeTrue(path != null, "Target distribution fixture not supplied");
-                    byte[] input;
-                    try (JarFile jar = new JarFile(path.toFile()); InputStream stream = jar.getInputStream(jar.getJarEntry(patch.className.replace('.', '/') + ".class"))) {
-                        input = read(stream);
+                    byte[] input = ModFixtures.read(patch, false);
+                    if (TombstoneSeasonalPerksTest.inheritsBonus(patch, node(input))) {
+                        assertEquals(MethodPatch.Result.ALREADY_PRESENT, patch.apply(node(input)));
+                        assertSame(input, transformer.transform(patch.className, patch.className, input));
+                        return;
                     }
                     assertEquals(MethodPatch.Result.APPLIED, patch.apply(node(input)), "Released target must match its supported fingerprint");
                     byte[] output = transformer.transform(patch.className, patch.className, input);
